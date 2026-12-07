@@ -1,6 +1,7 @@
 // Reglas de negocio: disponibilidad y creación de citas.
 import { AJUSTES_POR_DEFECTO, LIMITES, TURNOS } from './config.js';
 import {
+  aHora,
   aMinutos,
   ahoraEnSalon,
   diaSemanaISO,
@@ -136,6 +137,79 @@ export async function crearCita(db, datos, instante = new Date()) {
     if (err.code === COD_DUPLICADO) throw new ErrorHuecoOcupado();
     throw err;
   }
+}
+
+export class ErrorSolape extends Error {
+  constructor(otra) {
+    super(`Se solapa con otra cita de ese día, de ${aHora(otra.inicio)} a ${aHora(otra.fin)}.`);
+    this.status = 409;
+    this.campo = 'hora';
+  }
+}
+
+/** Turno al que pertenece una hora, según el horario de ese día de la semana. */
+async function turnoDeHora(db, fecha, hora) {
+  const { rows } = await db.query(
+    'SELECT turno, inicio, fin FROM horario WHERE dia_semana = $1 ORDER BY inicio',
+    [diaSemanaISO(fecha)],
+  );
+  const minutos = aMinutos(hora);
+  const dentro = rows.find((r) => minutos >= aMinutos(r.inicio) && minutos < aMinutos(r.fin));
+  if (dentro) return dentro.turno;
+  // Fuera del horario habitual: el turno más cercano por delante, o el último.
+  const siguiente = rows.find((r) => minutos < aMinutos(r.inicio));
+  return (siguiente ?? rows.at(-1))?.turno ?? TURNOS[0];
+}
+
+/**
+ * Cita creada por el administrador. No se ciñe al horario, a la antelación ni
+ * a los huecos encadenados: solo se impide que se solape con otra cita.
+ */
+export async function crearCitaAdmin(db, datos) {
+  return db.transaccion(async (tx) => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [datos.fecha]);
+    const inicio = aMinutos(datos.hora);
+    const fin = inicio + datos.duracion;
+    const otra = (await citasDelDia(tx, datos.fecha)).find((c) => inicio < c.fin && c.inicio < fin);
+    if (otra) throw new ErrorSolape(otra);
+    const turno = await turnoDeHora(tx, datos.fecha, datos.hora);
+    const { rows } = await tx.query(
+      `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [datos.fecha, datos.hora, turno, datos.servicio, datos.duracion,
+        datos.nombre, datos.telefono, datos.email, datos.canal],
+    );
+    return { ...datos, id: rows[0].id, turno };
+  });
+}
+
+/** Recuento de citas para el historial del panel. */
+export async function resumenDeCitas(db, hoy) {
+  const totales = await db.query(
+    `SELECT
+       count(*) FILTER (WHERE estado = 'confirmada' AND fecha < $1)::int AS realizadas,
+       count(*) FILTER (WHERE estado = 'confirmada' AND fecha >= $1)::int AS proximas,
+       count(*) FILTER (WHERE estado = 'cancelada')::int AS canceladas,
+       count(*) FILTER (WHERE estado = 'confirmada' AND fecha < $1
+                          AND to_char(fecha, 'YYYY-MM') = to_char($1::date, 'YYYY-MM'))::int AS este_mes,
+       count(*) FILTER (WHERE estado = 'confirmada' AND fecha < $1
+                          AND to_char(fecha, 'YYYY') = to_char($1::date, 'YYYY'))::int AS este_ano
+     FROM citas`,
+    [hoy],
+  );
+  const porMes = await db.query(
+    `SELECT to_char(fecha, 'YYYY-MM') AS mes, count(*)::int AS citas
+     FROM citas WHERE estado = 'confirmada' AND fecha < $1
+     GROUP BY 1 ORDER BY 1 DESC LIMIT 12`,
+    [hoy],
+  );
+  const porServicio = await db.query(
+    `SELECT servicio, duracion_min, count(*)::int AS citas
+     FROM citas WHERE estado = 'confirmada' AND fecha < $1
+     GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2`,
+    [hoy],
+  );
+  return { ...totales.rows[0], por_mes: porMes.rows, por_servicio: porServicio.rows };
 }
 
 export async function registrarAvisos(db, citaId, avisos) {

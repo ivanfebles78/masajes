@@ -75,6 +75,30 @@
 .boton-mini:hover { background: var(--bermellon); color: var(--blanco-roto); border-color: var(--bermellon); }
 .vacio { padding: 2.5rem 1rem; text-align: center; font-family: var(--serif); font-size: 1.2rem; color: var(--tinta-suave); border: 1.5px dashed var(--linea); }
 
+/* Citas: vistas, alta y recuento */
+.vistas { display: inline-flex; border: 1.5px solid var(--tinta); border-radius: 999px; overflow: hidden; }
+.vista { font: 700 0.9rem/1 var(--sans); padding: 0.7rem 1.2rem; cursor: pointer; background: transparent; color: var(--tinta); border: 0; transition: background-color var(--rapido), color var(--rapido); }
+.vista:hover { background: var(--papel-hondo); }
+.vista[aria-pressed='true'] { background: var(--tinta); color: var(--papel); }
+#nueva-cita { max-width: 60rem; margin: 0 0 2rem; }
+.rejilla-cita { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 1rem; }
+.rejilla-cita .campo { margin-top: 0.9rem; }
+.sec__form .casilla { margin-top: 1rem; }
+.titulo-seccion--filtro { align-items: center; margin-bottom: 1.2rem; }
+.titulo-seccion--filtro h2 { margin: 0; }
+#resumen-citas { margin-bottom: 2.4rem; }
+.datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; margin-bottom: 1.6rem; }
+.dato { padding: 1.1rem 1.2rem; background: var(--blanco-roto); border: 1px solid var(--linea); border-top: 3px solid var(--bermellon); }
+.dato:first-child { background: var(--tinta); color: var(--papel); border-color: var(--tinta); border-top-color: var(--bermellon); }
+.dato strong { display: block; font-family: var(--serif); font-size: clamp(2rem, 1.4rem + 2vw, 3rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.dato span { display: block; margin-top: 0.4rem; font-size: 0.82rem; letter-spacing: 0.04em; }
+.barras, .recuento { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.barras li { display: grid; grid-template-columns: 9rem 1fr 2.2rem; align-items: center; gap: 0.8rem; font-size: 0.92rem; }
+.barras strong, .recuento strong { text-align: right; font-variant-numeric: tabular-nums; }
+.barras__barra { height: 0.7rem; background: var(--papel-hondo); position: relative; }
+.barras__barra::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--ancho); background: var(--musgo); }
+.recuento li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--linea); }
+
 /* Editor de la web */
 .ayuda-editor { max-width: 60rem; margin-bottom: 1.6rem; padding: 1rem 1.2rem; background: var(--blanco-roto); border-left: 4px solid var(--musgo); font-size: 0.94rem; }
 .ayuda-editor p + p { margin-top: 0.6rem; }

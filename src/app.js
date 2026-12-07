@@ -67,7 +67,7 @@ export function crearApp({
   app.use('/api/admin', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, rutasAdmin({ db, ahora, limitar }));
+  }, rutasAdmin({ db, ahora, limitar, notificador }));
   app.use('/api', rutasPublicas({ db, notificador, ahora, limitar, pagos }));
   app.use('/api', rutasTienda({ db, pagos, notificador, limitar, urlPublica }));
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'No encontrado.' }));

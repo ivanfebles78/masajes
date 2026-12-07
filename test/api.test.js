@@ -234,6 +234,83 @@ test('el administrador ve las citas y puede cancelar una, liberando el hueco', a
   assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '10:30', '12:00']);
 });
 
+test('el administrador crea una cita a cualquier hora, sin contacto, y no puede pisar otra', async () => {
+  const DIA = '2026-12-21';
+  const base = { fecha: DIA, servicio: 'camilla', duracion: 60, nombre: 'Cliente de mostrador' };
+  assert.equal((await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '20:00' } })).status, 401);
+
+  // Fuera del horario (se cierra a las 19:00) y sin teléfono ni correo.
+  const tarde = await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '20:00' }, conSesion: true });
+  assert.equal(tarde.status, 201);
+  assert.deepEqual(tarde.json.data.avisos, []);
+
+  const enviados = correosEnviados.length;
+  const conAviso = await pedir('/api/admin/citas', {
+    metodo: 'POST', conSesion: true,
+    cuerpo: { ...base, hora: '10:00', email: 'mostrador@ejemplo.test', telefono: '612345678', canal: 'sms', avisar: true },
+  });
+  assert.equal(conAviso.status, 201);
+  assert.deepEqual(conAviso.json.data.avisos, [{ canal: 'email', estado: 'enviado' }, { canal: 'sms', estado: 'simulado' }]);
+  assert.equal(correosEnviados.length, enviados + 1);
+
+  // Con datos de contacto pero sin pedir aviso, no se envía nada.
+  const sinAviso = await pedir('/api/admin/citas', {
+    metodo: 'POST', conSesion: true, cuerpo: { ...base, hora: '12:00', email: 'otro@ejemplo.test' },
+  });
+  assert.equal(sinAviso.status, 201);
+  assert.equal(correosEnviados.length, enviados + 1);
+
+  const pisada = await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '10:30' }, conSesion: true });
+  assert.equal(pisada.status, 409);
+  assert.match(pisada.json.error, /de 10:00 a 11:00/);
+  assert.equal((await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '11:00' }, conSesion: true })).status, 201);
+
+  // La web deja de ofrecer los huecos que ocupan.
+  assert.deepEqual((await huecosDe(DIA, 'manana', 'camilla', 60)).huecos, ['09:00', '13:00']);
+
+  const invalidas = [
+    { ...base, hora: '25:00' }, { ...base, hora: '23:30' }, { ...base, hora: '09:00', nombre: '' },
+    { ...base, hora: '09:00', servicio: 'shiatsu', duracion: 60 }, { ...base, hora: '09:00', fecha: 'mañana' },
+  ];
+  for (const cuerpo of invalidas) {
+    assert.equal((await pedir('/api/admin/citas', { metodo: 'POST', cuerpo, conSesion: true })).status, 400);
+  }
+
+  const lista = await pedir(`/api/admin/citas?desde=${DIA}&hasta=${DIA}`, { conSesion: true });
+  assert.deepEqual(lista.json.data.citas.map((c) => [c.hora, c.turno]),
+    [['10:00', 'manana'], ['11:00', 'manana'], ['12:00', 'manana'], ['20:00', 'tarde']]);
+});
+
+test('el historial cuenta las citas pasadas y las lista de la más reciente a la más antigua', async () => {
+  // «Hoy» es 23-11-2026 en estos tests: se registran tres citas pasadas y se cancela una.
+  const pasadas = [['2026-11-10', '10:00', 'shiatsu', 75], ['2026-11-12', '17:00', 'camilla', 60], ['2026-10-05', '09:00', 'camilla', 60]];
+  const ids = [];
+  for (const [fecha, hora, servicio, duracion] of pasadas) {
+    const r = await pedir('/api/admin/citas', { metodo: 'POST', conSesion: true, cuerpo: { fecha, hora, servicio, duracion, nombre: 'Antigua' } });
+    assert.equal(r.status, 201);
+    ids.push(r.json.data.id);
+  }
+  await pedir(`/api/admin/citas/${ids[2]}/cancelar`, { metodo: 'POST', conSesion: true });
+
+  assert.equal((await pedir('/api/admin/citas/resumen')).status, 401);
+  const { data } = (await pedir('/api/admin/citas/resumen', { conSesion: true })).json;
+  assert.equal(data.realizadas, 2);
+  assert.equal(data.este_mes, 2);
+  assert.equal(data.este_ano, 2);
+  assert.ok(data.canceladas >= 1);
+  assert.ok(data.proximas >= 4);
+  assert.deepEqual(data.por_mes, [{ mes: '2026-11', citas: 2 }]);
+  assert.deepEqual(data.por_servicio, [
+    { servicio: 'camilla', duracion_min: 60, citas: 1 },
+    { servicio: 'shiatsu', duracion_min: 75, citas: 1 },
+  ]);
+
+  const historial = await pedir('/api/admin/citas?desde=2026-10-01&hasta=2026-11-22&orden=desc', { conSesion: true });
+  assert.equal(historial.json.data.hoy, '2026-11-23');
+  assert.deepEqual(historial.json.data.citas.map((c) => [c.fecha, c.estado]),
+    [['2026-11-12', 'confirmada'], ['2026-11-10', 'confirmada'], ['2026-10-05', 'cancelada']]);
+});
+
 test('el administrador cambia el horario y los huecos se recalculan', async () => {
   const { json } = await pedir('/api/admin/horario', { conSesion: true });
   const horario = json.data.horario.map((h) =>

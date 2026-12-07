@@ -60,19 +60,72 @@ function filaCita(cita) {
       el('p', { class: 'cita__contacto' }, contacto),
       el('div', { class: 'etiquetas' }, etiquetas)),
     el('div', { class: 'cita__accion' },
-      cancelada ? null : el('button', {
+      cancelada || cita.fecha < hoyEnSalon ? null : el('button', {
         type: 'button', class: 'boton-mini', text: 'Cancelar', onclick: () => cancelarCita(cita),
       })));
 }
 
+let vistaCitas = 'proximas';
+let hoyEnSalon = '';
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS_HISTORIAL = 365;
+
+function fechaMenosDias(fecha, dias) {
+  const [a, m, d] = fecha.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d - dias)).toISOString().slice(0, 10);
+}
+
+function dato(numero, etiqueta) {
+  return el('div', { class: 'dato' }, el('strong', { text: String(numero) }), el('span', { text: etiqueta }));
+}
+
+function pintarResumen(r) {
+  const maximo = Math.max(1, ...r.por_mes.map((m) => m.citas));
+  const meses = r.por_mes.map((m) => {
+    const [anio, mes] = m.mes.split('-');
+    const barra = el('span', { class: 'barras__barra' });
+    // Por la hoja de estilos del elemento y no con el atributo «style», que la política de seguridad bloquea.
+    barra.style.setProperty('--ancho', `${Math.round((m.citas / maximo) * 100)}%`);
+    return el('li', {},
+      el('span', { class: 'barra__mes', text: `${mayuscula(MESES[Number(mes) - 1])} ${anio}` }),
+      barra,
+      el('strong', { text: String(m.citas) }));
+  });
+  const servicios = r.por_servicio.map((s) => el('li', {},
+    el('span', { text: `${NOMBRE_SERVICIO[s.servicio] ?? s.servicio} · ${s.duracion_min} min` }),
+    el('strong', { text: String(s.citas) })));
+  $('resumen-citas').replaceChildren(
+    el('div', { class: 'datos' },
+      dato(r.realizadas, 'citas realizadas en total'),
+      dato(r.este_mes, 'este mes'),
+      dato(r.este_ano, 'este año'),
+      dato(r.proximas, 'pendientes'),
+      dato(r.canceladas, 'canceladas')),
+    el('div', { class: 'dos-columnas' },
+      el('div', { class: 'tarjeta' }, el('h2', { text: 'Por mes' }),
+        meses.length > 0 ? el('ul', { class: 'barras' }, meses) : el('p', { class: 'nota', text: 'Todavía no hay citas pasadas.' })),
+      el('div', { class: 'tarjeta' }, el('h2', { text: 'Por tipo de masaje' }),
+        servicios.length > 0 ? el('ul', { class: 'recuento' }, servicios) : el('p', { class: 'nota', text: 'Todavía no hay citas pasadas.' }))));
+}
+
 async function cargarCitas() {
+  const historial = vistaCitas === 'historial';
   const consulta = new URLSearchParams();
   if ($('filtro-desde').value) consulta.set('desde', $('filtro-desde').value);
   if ($('filtro-hasta').value) consulta.set('hasta', $('filtro-hasta').value);
-  const datos = await intentar(() => api(`/api/admin/citas?${consulta}`));
+  if (historial) consulta.set('orden', 'desc');
+  const [datos, resumen] = await Promise.all([
+    intentar(() => api(`/api/admin/citas?${consulta}`)),
+    historial ? intentar(() => api('/api/admin/citas/resumen')) : null,
+  ]);
   if (!datos) return;
+  hoyEnSalon = datos.hoy;
   $('filtro-desde').value = datos.desde;
   $('filtro-hasta').value = datos.hasta;
+  $('titulo-lista-citas').textContent = historial ? 'Citas pasadas' : 'Próximas citas';
+  $('resumen-citas').hidden = !historial || !resumen;
+  if (historial && resumen) pintarResumen(resumen);
 
   const verCanceladas = $('filtro-canceladas').checked;
   const visibles = datos.citas.filter((c) => verCanceladas || c.estado === 'confirmada');
@@ -87,11 +140,43 @@ async function cargarCitas() {
   const bloques = [...porDia].map(([fecha, citas]) => {
     const activas = citas.filter((c) => c.estado === 'confirmada').length;
     return el('section', { class: 'dia-citas' },
-      el('h2', { class: 'dia-citas__fecha', text: mayuscula(fechaLarga(fecha)) },
+      el('h2', { class: 'dia-citas__fecha', text: `${mayuscula(fechaLarga(fecha))} de ${fecha.slice(0, 4)}` },
         el('small', { text: `${activas} ${activas === 1 ? 'cita' : 'citas'}` })),
       citas.map(filaCita));
   });
   $('lista-citas').replaceChildren(...bloques);
+}
+
+function cambiarVista(vista) {
+  vistaCitas = vista;
+  for (const boton of document.querySelectorAll('[data-vista]')) {
+    boton.setAttribute('aria-pressed', String(boton.dataset.vista === vista));
+  }
+  // Cada vista arranca con su propio rango de fechas.
+  const hoy = hoyEnSalon || new Date().toISOString().slice(0, 10);
+  $('filtro-desde').value = vista === 'historial' ? fechaMenosDias(hoy, DIAS_HISTORIAL) : '';
+  $('filtro-hasta').value = vista === 'historial' ? fechaMenosDias(hoy, 1) : '';
+  cargarCitas();
+}
+
+async function crearCita(evento) {
+  evento.preventDefault();
+  const form = evento.currentTarget;
+  const datos = Object.fromEntries(new FormData(form));
+  const [servicio, duracion] = datos.servicio.split('|');
+  const hecho = await intentar(async () => {
+    await api('/api/admin/citas', {
+      metodo: 'POST',
+      cuerpo: { ...datos, servicio, duracion: Number(duracion), avisar: datos.avisar === 'on' },
+    });
+    return true;
+  });
+  if (!hecho) return;
+  const cuando = `${fechaLarga(datos.fecha)} a las ${datos.hora}`;
+  form.reset();
+  $('nueva-cita').open = false;
+  avisar(`Cita creada para el ${cuando}.`);
+  await cargarCitas();
 }
 
 async function cancelarCita(cita) {
@@ -314,6 +399,10 @@ async function iniciar() {
   iniciarEditor({ intentar, avisar });
   $('form-acceso').addEventListener('submit', entrar);
   $('salir').addEventListener('click', salir);
+  $('form-cita').addEventListener('submit', crearCita);
+  for (const boton of document.querySelectorAll('[data-vista]')) {
+    boton.addEventListener('click', () => cambiarVista(boton.dataset.vista));
+  }
   $('form-filtro').addEventListener('submit', (e) => { e.preventDefault(); cargarCitas(); });
   $('filtro-canceladas').addEventListener('change', cargarCitas);
   $('form-horario').addEventListener('submit', guardarHorario);

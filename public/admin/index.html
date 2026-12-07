@@ -52,6 +52,42 @@
       <section id="seccion-citas" role="tabpanel">
         <div class="titulo-seccion">
           <h1>Citas</h1>
+          <div class="vistas" role="group" aria-label="Qué citas ver">
+            <button type="button" class="vista" data-vista="proximas" aria-pressed="true">Próximas</button>
+            <button type="button" class="vista" data-vista="historial" aria-pressed="false">Historial</button>
+          </div>
+        </div>
+
+        <details class="sec sec--nueva" id="nueva-cita">
+          <summary><span class="sec__titulo">+ Crear una cita</span></summary>
+          <form class="sec__form" id="form-cita" novalidate>
+            <div class="rejilla-cita">
+              <div class="campo"><label for="nc-servicio">Masaje</label>
+                <select id="nc-servicio" name="servicio" required>
+                  <option value="shiatsu|75">Shiatsu Zen · 75 min</option>
+                  <option value="camilla|60">Masaje en camilla · 60 min</option>
+                  <option value="camilla|90">Masaje en camilla · 90 min</option>
+                </select>
+              </div>
+              <div class="campo"><label for="nc-fecha">Día</label><input id="nc-fecha" name="fecha" type="date" required></div>
+              <div class="campo"><label for="nc-hora">Hora</label><input id="nc-hora" name="hora" type="time" step="300" required></div>
+              <div class="campo"><label for="nc-nombre">Nombre</label><input id="nc-nombre" name="nombre" type="text" maxlength="80" required></div>
+              <div class="campo"><label for="nc-telefono">Teléfono (opcional)</label><input id="nc-telefono" name="telefono" type="tel" maxlength="20"></div>
+              <div class="campo"><label for="nc-email">Correo (opcional)</label><input id="nc-email" name="email" type="email" maxlength="120"></div>
+              <div class="campo"><label for="nc-canal">Aviso al móvil por</label>
+                <select id="nc-canal" name="canal"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option></select>
+              </div>
+            </div>
+            <label class="casilla"><input type="checkbox" name="avisar" checked> Enviar la confirmación al cliente (si has puesto correo o teléfono)</label>
+            <p class="nota">Puedes ponerla en cualquier día y hora, también fuera del horario. Solo se impide que se pise con otra cita.</p>
+            <button class="boton boton--bermellon" type="submit">Crear cita</button>
+          </form>
+        </details>
+
+        <div id="resumen-citas" hidden></div>
+
+        <div class="titulo-seccion titulo-seccion--filtro">
+          <h2 id="titulo-lista-citas">Próximas citas</h2>
           <form class="filtro" id="form-filtro">
             <label>Desde <input type="date" id="filtro-desde" name="desde"></label>
             <label>Hasta <input type="date" id="filtro-hasta" name="hasta"></label>

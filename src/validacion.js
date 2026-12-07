@@ -58,9 +58,14 @@ export function validarCita(cuerpo) {
   const hora = texto(cuerpo?.hora);
   if (!esHoraValida(hora)) throw new ErrorValidacion('La hora no es válida.', 'hora');
 
+  return { fecha, turno, servicio, duracion, hora, ...validarContacto(cuerpo, { obligatorio: true }) };
+}
+
+/** Nombre y datos de contacto de una cita. Desde el panel el contacto es opcional. */
+function validarContacto(cuerpo, { obligatorio }) {
   const nombre = texto(cuerpo?.nombre).replace(/\s+/g, ' ');
   if (nombre.length < LIMITES.NOMBRE_MIN || nombre.length > LIMITES.NOMBRE_MAX) {
-    throw new ErrorValidacion('Indícanos tu nombre.', 'nombre');
+    throw new ErrorValidacion('Indica el nombre.', 'nombre');
   }
 
   const telefonoBruto = texto(cuerpo?.telefono);
@@ -74,7 +79,7 @@ export function validarCita(cuerpo) {
     throw new ErrorValidacion('El correo no parece correcto.', 'email');
   }
 
-  if (!telefono && !email) {
+  if (obligatorio && !telefono && !email) {
     throw new ErrorValidacion('Necesitamos un teléfono o un correo para confirmarte la cita.', 'telefono');
   }
 
@@ -84,7 +89,24 @@ export function validarCita(cuerpo) {
     if (!CANALES.includes(canal)) throw new ErrorValidacion('Elige WhatsApp o SMS.', 'canal');
   }
 
-  return { fecha, turno, servicio, duracion, hora, nombre, telefono, email: email || null, canal };
+  return { nombre, telefono, email: email || null, canal };
+}
+
+/** Cita creada por el administrador: cualquier día y hora, contacto opcional. */
+export function validarCitaAdmin(cuerpo) {
+  const fecha = texto(cuerpo?.fecha);
+  if (!esFechaValida(fecha)) throw new ErrorValidacion('La fecha no es válida.', 'fecha');
+  const hora = texto(cuerpo?.hora);
+  if (!esHoraValida(hora)) throw new ErrorValidacion('La hora no es válida.', 'hora');
+  const { servicio, duracion } = validarServicio(cuerpo);
+  if (aMinutos(hora) + duracion > LIMITES.MINUTOS_DIA) {
+    throw new ErrorValidacion('La cita no puede terminar después de medianoche.', 'hora');
+  }
+  return {
+    fecha, hora, servicio, duracion,
+    ...validarContacto(cuerpo, { obligatorio: false }),
+    avisar: cuerpo?.avisar === true,
+  };
 }
 
 export function validarPedido(cuerpo) {

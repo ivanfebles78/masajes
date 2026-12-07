@@ -10,9 +10,10 @@ import {
   validarAjustes,
   validarBloqueo,
   validarCambioClave,
+  validarCitaAdmin,
   validarHorario,
 } from '../validacion.js';
-import { leerAjustes, leerHorario } from '../servicio.js';
+import { crearCitaAdmin, leerAjustes, leerHorario, registrarAvisos, resumenDeCitas } from '../servicio.js';
 import { ahoraEnSalon, esFechaValida, sumarDias } from '../slots.js';
 
 const VENTANA_LOGIN_MS = 15 * 60 * 1000;
@@ -31,7 +32,7 @@ async function buscarAdmin(db, usuario) {
   return rows[0] ?? null;
 }
 
-export function rutasAdmin({ db, ahora, limitar }) {
+export function rutasAdmin({ db, ahora, limitar, notificador }) {
   const router = Router();
 
   const limiteLogin = limitar
@@ -114,7 +115,31 @@ export function rutasAdmin({ db, ahora, limitar }) {
        ORDER BY c.fecha, c.hora, c.id`,
       [desde, hasta],
     );
-    res.json({ ok: true, data: { desde, hasta, citas: rows } });
+    // El historial se lee de la más reciente a la más antigua.
+    const citas = req.query.orden === 'desc' ? rows.toReversed() : rows;
+    res.json({ ok: true, data: { desde, hasta, hoy, citas } });
+  });
+
+  router.get('/citas/resumen', async (_req, res) => {
+    res.json({ ok: true, data: await resumenDeCitas(db, ahoraEnSalon(ahora()).fecha) });
+  });
+
+  router.post('/citas', async (req, res) => {
+    const datos = validarCitaAdmin(req.body);
+    const cita = await crearCitaAdmin(db, datos);
+    let avisos = [];
+    // De una cita ya pasada (anotada para el historial) no se avisa al cliente.
+    const esFutura = cita.fecha >= ahoraEnSalon(ahora()).fecha;
+    if (datos.avisar && esFutura && (cita.email || cita.telefono)) {
+      try {
+        avisos = await notificador.enviarConfirmacion(cita, await leerAjustes(db));
+        await registrarAvisos(db, cita.id, avisos);
+      } catch (err) {
+        // La cita ya está guardada: un fallo del aviso no debe perderla.
+        console.error('[citas] Error al notificar la cita', cita.id, err.message);
+      }
+    }
+    res.status(201).json({ ok: true, data: { id: cita.id, avisos: avisos.map(({ canal, estado }) => ({ canal, estado })) } });
   });
 
   router.post('/citas/:id/cancelar', async (req, res) => {
