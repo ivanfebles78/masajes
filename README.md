@@ -6,8 +6,14 @@ administración. Node 20+ · Express 5 · PostgreSQL · sin paso de compilación
 ## Qué hace
 
 - **Dos masajes**: Shiatsu Zen (75 min) y masaje en camilla (60 o 90 min).
+- **Editor web en el panel**: cada sección de la página (título, contenido,
+  foto o vídeo) se edita desde `/admin/` → Web y se publica al guardar. Se
+  pueden añadir secciones propias, colocarlas, reordenarlas, ocultarlas y
+  borrarlas. Las fotos y los vídeos subidos se guardan en la base de datos.
+- **Precios editables**: `/admin/` → Precios. Cambian en la web, en el carrito
+  y en lo que se cobra.
 - **Tienda con carrito**: sesiones sueltas y bonos con los precios del programa
-  (`PRODUCTOS` en `src/config.js`), opción de regalo y pago con tarjeta en la
+  (productos en `src/config.js`, precios en el panel), opción de regalo y pago con tarjeta en la
   página alojada de Stripe. El pedido solo pasa a «pagado» cuando Stripe lo
   confirma (aviso firmado o consulta directa al volver a la web).
 - **Reserva en 5 pasos**: masaje → día → turno (mañana/tarde) → hora → datos.
@@ -96,6 +102,5 @@ cambiarla cierra el resto de sesiones abiertas.
 - Aviso al cliente cuando el administrador cancela una cita.
 - Los pagos online no están enlazados con las citas ni se descuentan sesiones
   de los bonos: el administrador lo comprueba en la pestaña Pedidos.
-- Precios editables desde el panel (ahora están en `src/config.js`).
 - Textos legales (privacidad/RGPD) y datos reales del salón (nombre, dirección
   y teléfono se editan en Ajustes).

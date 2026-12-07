@@ -459,3 +459,42 @@ input[aria-invalid='true'] { border-color: var(--bermellon); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* ---------- Secciones editables (el orden lo decide el administrador) ---------- */
+/* Espaciado uniforme para que cualquier orden quede bien. */
+.portada { padding-bottom: calc(var(--seccion) * 0.5); }
+.masajes, .bloque, .horario { padding: calc(var(--seccion) * 0.55) var(--margen); }
+.contacto { margin-top: 0; }
+.portada__entrada p + p, .reserva__cabecera p + p, .contacto p + p { margin-top: 0.9rem; }
+.reserva__cabecera > p:not(.antetitulo) { margin-top: 1.4rem; color: #cfc6b6; max-width: 34ch; }
+
+/* Texto con formato */
+.rico__sub { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
+.rico__nota { font-size: 0.88rem; padding-left: 0.9rem; border-left: 3px solid var(--bermellon); color: var(--tinta-suave); }
+.ficha--desplazada .rico__nota, .contacto .rico__nota, .reserva .rico__nota { color: inherit; opacity: 0.8; }
+.rico__lista { margin: 1rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.6rem; }
+.rico__lista li { padding-left: 1.6rem; position: relative; }
+.rico__lista li::before { content: ''; position: absolute; left: 0; top: 0.55em; width: 0.7rem; height: 0.7rem; border: 2px solid var(--bermellon); border-radius: 50%; }
+.ficha .rico__lista, .ficha .rico__sub { margin-top: 0.9rem; }
+em { font-style: normal; color: var(--bermellon); }
+.reserva em, .contacto em, .ficha--desplazada em { color: #f0a48f; }
+
+/* Sección propia: título a la izquierda, contenido a la derecha */
+.bloque { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(2rem, 5vw, 5rem); }
+.bloque__texto > * + * { margin-top: 1rem; }
+.bloque__texto h3.rico__sub { font-size: 1.25rem; margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--linea); }
+.bloque__texto h3.rico__sub:first-child { margin-top: 0; border-top: 2px solid var(--tinta); }
+.bloque__texto h3.rico__sub + p { margin-top: 0.35rem; }
+.bloque__media { display: block; width: 100%; height: auto; max-height: 30rem; object-fit: cover; box-shadow: 10px 10px 0 var(--papel-hondo); }
+.marco-video { position: relative; aspect-ratio: 16 / 9; max-height: none; background: var(--tinta); }
+.marco-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.contacto__corporativo .bloque__media { margin-bottom: 1rem; box-shadow: none; }
+
+.franja__media { display: block; width: 100%; height: clamp(18rem, 46vw, 34rem); object-fit: cover; }
+.franja .marco-video { aspect-ratio: auto; }
+.franja--sin-foto { min-height: clamp(12rem, 26vw, 18rem); background: var(--papel-hondo) var(--grano); }
+.masajes__regalo > div { font-family: var(--serif); font-size: 1.2rem; }
+
+@media (max-width: 860px) {
+  .bloque { grid-template-columns: 1fr; }
+}

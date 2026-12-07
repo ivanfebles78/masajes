@@ -45,6 +45,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   nombre_salon: 'PausatZen',
   direccion: 'Estella · Lizarra',
   telefono_salon: '+34 680 72 96 31',
+  email_contacto: 'eiderlv@gmail.com',
   antelacion_horas: '2',
   max_dias: '60',
 });

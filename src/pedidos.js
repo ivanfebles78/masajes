@@ -1,6 +1,6 @@
 // Pedidos de la tienda (sesiones sueltas y bonos pagados online).
 import { randomInt } from 'node:crypto';
-import { buscarProducto } from './config.js';
+import { leerProductos } from './catalogo.js';
 
 const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sin 0/O ni 1/I
 const LARGO_CODIGO = 6;
@@ -12,9 +12,9 @@ function nuevoCodigo() {
 }
 
 /** Convierte las líneas pedidas en líneas con nombre y precio del catálogo (nunca del cliente). */
-export function lineasDeCatalogo(lineasPedidas) {
+export function lineasDeCatalogo(lineasPedidas, productos) {
   return lineasPedidas.map(({ id, cantidad }) => {
-    const producto = buscarProducto(id);
+    const producto = productos.find((p) => p.id === id);
     return { producto_id: producto.id, nombre: producto.nombre, precio_cent: producto.precio_cent, cantidad };
   });
 }
@@ -23,9 +23,18 @@ export function totalDe(lineas) {
   return lineas.reduce((suma, l) => suma + l.precio_cent * l.cantidad, 0);
 }
 
+export class ErrorPreciosCambiados extends Error {
+  constructor() {
+    super('Los precios han cambiado desde que abriste la página. Recárgala para ver los nuevos antes de pagar.');
+    this.status = 409;
+  }
+}
+
 export async function crearPedido(db, datos) {
-  const lineas = lineasDeCatalogo(datos.lineas);
+  const lineas = lineasDeCatalogo(datos.lineas, await leerProductos(db));
   const total = totalDe(lineas);
+  // El cliente dice cuánto ha visto en su carrito: si ya no coincide, no se le cobra otra cosa en silencio.
+  if (datos.total_visto !== null && datos.total_visto !== total) throw new ErrorPreciosCambiados();
   return db.transaccion(async (tx) => {
     const { rows } = await tx.query(
       `INSERT INTO pedidos (codigo, nombre, email, telefono, es_regalo, regalo_para, regalo_mensaje, total_cent)

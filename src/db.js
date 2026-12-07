@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
+import { sembrarSecciones } from './secciones.js';
 import {
   AJUSTES_POR_DEFECTO,
   AJUSTES_RENOMBRADOS,
@@ -114,6 +115,7 @@ async function sembrar(db, env) {
   }
 
   await migrarHorarioContinuo(db);
+  await sembrarSecciones(db);
 
   for (const [clave, valor] of Object.entries(AJUSTES_POR_DEFECTO)) {
     await db.query(

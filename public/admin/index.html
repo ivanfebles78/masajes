@@ -37,6 +37,8 @@
       <nav class="pestanas" role="tablist" aria-label="Secciones">
         <button role="tab" type="button" data-pestana="citas" aria-selected="true">Citas</button>
         <button role="tab" type="button" data-pestana="pedidos" aria-selected="false">Pedidos</button>
+        <button role="tab" type="button" data-pestana="web" aria-selected="false">Web</button>
+        <button role="tab" type="button" data-pestana="precios" aria-selected="false">Precios</button>
         <button role="tab" type="button" data-pestana="horario" aria-selected="false">Horario</button>
         <button role="tab" type="button" data-pestana="bloqueos" aria-selected="false">Días cerrados</button>
         <button role="tab" type="button" data-pestana="ajustes" aria-selected="false">Ajustes</button>
@@ -66,6 +68,29 @@
           <p class="nota">Sesiones y bonos pagados online. Solo cuentan los que están en «Pagado».</p>
         </div>
         <div id="lista-pedidos"></div>
+      </section>
+
+      <section id="seccion-web" role="tabpanel" hidden>
+        <div class="titulo-seccion">
+          <h1>Editor de la web</h1>
+          <a class="boton boton--linea" href="/" target="_blank" rel="noopener">Ver la web</a>
+        </div>
+        <div class="ayuda-editor">
+          <p>Despliega una sección, cambia lo que quieras y pulsa <strong>Guardar</strong>: se publica al momento. Con las flechas cambias el orden.</p>
+          <p>Para dar formato al contenido: deja una <strong>línea en blanco</strong> para empezar un párrafo; empieza una línea con <code>- </code> para una lista, con <code>## </code> para una frase destacada o con <code>&gt; </code> para una nota; y rodea una palabra con asteriscos (<code>*así*</code>) para resaltarla en rojo.</p>
+        </div>
+        <div id="lista-secciones"></div>
+      </section>
+
+      <section id="seccion-precios" role="tabpanel" hidden>
+        <div class="titulo-seccion">
+          <h1>Precios</h1>
+          <p class="nota">Al guardar cambian en la web, en el carrito y en lo que se cobra online.</p>
+        </div>
+        <form id="form-precios" class="tarjeta">
+          <div id="lista-precios"></div>
+          <button class="boton boton--bermellon" type="submit">Guardar precios</button>
+        </form>
       </section>
 
       <section id="seccion-horario" role="tabpanel" hidden>
@@ -108,6 +133,7 @@
             <div class="campo"><label for="aj-nombre">Nombre del salón</label><input id="aj-nombre" name="nombre_salon" type="text" maxlength="80" required></div>
             <div class="campo"><label for="aj-direccion">Dirección</label><input id="aj-direccion" name="direccion" type="text" maxlength="160"></div>
             <div class="campo"><label for="aj-telefono">Teléfono de contacto</label><input id="aj-telefono" name="telefono_salon" type="text" maxlength="30"></div>
+            <div class="campo"><label for="aj-email">Correo de contacto</label><input id="aj-email" name="email_contacto" type="email" maxlength="120"></div>
             <div class="campos-dos">
               <div class="campo"><label for="aj-antelacion">Antelación mínima (horas)</label><input id="aj-antelacion" name="antelacion_horas" type="number" min="0" max="72" required></div>
               <div class="campo"><label for="aj-max">Reservar hasta (días vista)</label><input id="aj-max" name="max_dias" type="number" min="1" max="365" required></div>

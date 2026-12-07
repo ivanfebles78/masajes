@@ -1,6 +1,8 @@
 // Validación de entradas en el borde del sistema.
 import { CANALES, LIMITES, PRODUCTOS, TURNOS, buscarProducto, buscarServicio } from './config.js';
 import { aMinutos, esFechaValida, esHoraValida } from './slots.js';
+import { enlaceIncrustable } from './medios.js';
+import { PRECIO_MAX_CENT, PRECIO_MIN_CENT } from './catalogo.js';
 
 export class ErrorValidacion extends Error {
   constructor(mensaje, campo = null) {
@@ -117,6 +119,7 @@ export function validarPedido(cuerpo) {
   const esRegalo = cuerpo?.es_regalo === true;
   return {
     lineas,
+    total_visto: Number.isInteger(cuerpo?.total_visto) ? cuerpo.total_visto : null,
     nombre,
     email,
     telefono,
@@ -124,6 +127,76 @@ export function validarPedido(cuerpo) {
     regalo_para: esRegalo ? texto(cuerpo?.regalo_para).slice(0, LIMITES.REGALO_PARA_MAX) : '',
     regalo_mensaje: esRegalo ? texto(cuerpo?.regalo_mensaje).slice(0, LIMITES.REGALO_MENSAJE_MAX) : '',
   };
+}
+
+// Igual que texto(), pero conserva los saltos de línea (párrafos y listas).
+const RE_CONTROL_SALVO_SALTO = /[\u0000-\u0009\u000b-\u001f\u007f]/g;
+
+function textoLargo(valor) {
+  return typeof valor === 'string'
+    ? valor.replace(/\r\n?/g, '\n').replace(RE_CONTROL_SALVO_SALTO, ' ').trim()
+    : '';
+}
+
+const LIMITES_SECCION = Object.freeze({ ANTETITULO: 80, TITULO: 160, TEXTO: 6000, MAX_SECCIONES: 200 });
+const RE_MEDIO_LOCAL = /^\/(medios\/\d{1,9}|img\/[\w.-]{1,80})$/;
+
+function validarMedio(cuerpo) {
+  const tipo = texto(cuerpo?.media_tipo);
+  const url = texto(cuerpo?.media_url);
+  if (tipo === '') return { media_tipo: '', media_url: '' };
+  if (tipo === 'imagen' || tipo === 'video') {
+    if (!RE_MEDIO_LOCAL.test(url)) throw new ErrorValidacion('La foto o el vídeo no es válido. Súbelo de nuevo.', 'media');
+    return { media_tipo: tipo, media_url: url };
+  }
+  if (tipo === 'enlace') {
+    const incrustable = enlaceIncrustable(url);
+    if (!incrustable) throw new ErrorValidacion('El enlace debe ser de un vídeo de YouTube o de Vimeo.', 'media');
+    return { media_tipo: 'enlace', media_url: incrustable };
+  }
+  throw new ErrorValidacion('La foto o el vídeo no es válido.', 'media');
+}
+
+export function validarSeccion(cuerpo) {
+  const titulo = texto(cuerpo?.titulo);
+  if (titulo.length < 1 || titulo.length > LIMITES_SECCION.TITULO) {
+    throw new ErrorValidacion(`El título es obligatorio (máximo ${LIMITES_SECCION.TITULO} caracteres).`, 'titulo');
+  }
+  const antetitulo = texto(cuerpo?.antetitulo);
+  if (antetitulo.length > LIMITES_SECCION.ANTETITULO) {
+    throw new ErrorValidacion(`El texto sobre el título no puede pasar de ${LIMITES_SECCION.ANTETITULO} caracteres.`, 'antetitulo');
+  }
+  const contenido = textoLargo(cuerpo?.texto);
+  if (contenido.length > LIMITES_SECCION.TEXTO) {
+    throw new ErrorValidacion(`El contenido no puede pasar de ${LIMITES_SECCION.TEXTO} caracteres.`, 'texto');
+  }
+  return { antetitulo, titulo, texto: contenido, ...validarMedio(cuerpo), visible: cuerpo?.visible !== false };
+}
+
+export function validarOrden(cuerpo) {
+  const ids = cuerpo?.ids;
+  const validos = Array.isArray(ids) && ids.length > 0 && ids.length <= LIMITES_SECCION.MAX_SECCIONES
+    && ids.every((id) => Number.isInteger(id) && id > 0) && new Set(ids).size === ids.length;
+  if (!validos) throw new ErrorValidacion('El orden enviado no es válido.');
+  return ids;
+}
+
+export function validarPrecios(cuerpo) {
+  const precios = cuerpo?.precios;
+  if (!Array.isArray(precios) || precios.length === 0 || precios.length > PRODUCTOS.length) {
+    throw new ErrorValidacion('Los precios enviados no son válidos.');
+  }
+  const vistos = new Set();
+  return precios.map((p) => {
+    const id = texto(p?.id);
+    const precio = p?.precio_cent;
+    if (!buscarProducto(id) || vistos.has(id)) throw new ErrorValidacion('Hay un producto no válido en la lista de precios.');
+    if (!Number.isInteger(precio) || precio < PRECIO_MIN_CENT || precio > PRECIO_MAX_CENT) {
+      throw new ErrorValidacion(`Cada precio debe estar entre ${PRECIO_MIN_CENT / 100} € y ${PRECIO_MAX_CENT / 100} €.`, id);
+    }
+    vistos.add(id);
+    return { id, precio_cent: precio };
+  });
 }
 
 const MAX_FILAS_HORARIO = 7 * TURNOS.length;
@@ -166,6 +239,7 @@ const REGLAS_AJUSTES = {
   nombre_salon: { tipo: 'texto', min: 1, max: 80 },
   direccion: { tipo: 'texto', min: 0, max: 160 },
   telefono_salon: { tipo: 'texto', min: 0, max: 30 },
+  email_contacto: { tipo: 'correo', min: 0, max: 120 },
   antelacion_horas: { tipo: 'entero', min: 0, max: 72 },
   max_dias: { tipo: 'entero', min: 1, max: 365 },
 };
@@ -180,6 +254,12 @@ export function validarAjustes(cuerpo) {
         throw new ErrorValidacion(`«${clave}» debe estar entre ${regla.min} y ${regla.max}.`, clave);
       }
       salida[clave] = String(n);
+    } else if (regla.tipo === 'correo') {
+      const correo = texto(String(cuerpo[clave])).toLowerCase();
+      if (correo && (correo.length > regla.max || !RE_EMAIL.test(correo))) {
+        throw new ErrorValidacion('El correo de contacto no parece correcto.', clave);
+      }
+      salida[clave] = correo;
     } else {
       const t = texto(String(cuerpo[clave]));
       if (t.length < regla.min || t.length > regla.max) {

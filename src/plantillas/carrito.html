@@ -1,0 +1,49 @@
+  <dialog class="carrito" id="carrito" aria-labelledby="carrito-titulo">
+    <div class="carrito__caja">
+      <header class="carrito__cabecera">
+        <h2 id="carrito-titulo">Tu carrito</h2>
+        <button type="button" class="carrito__cerrar" id="cerrar-carrito" aria-label="Cerrar el carrito">×</button>
+      </header>
+      <p class="carrito__aviso" id="carrito-aviso" role="status"></p>
+      <p class="carrito__vacio" id="carrito-vacio">Todavía no has añadido nada. Elige una sesión o un bono en la sección de masajes.</p>
+      <div id="carrito-lleno" hidden>
+        <ul class="carrito__lineas" id="carrito-lineas"></ul>
+        <p class="carrito__total"><span>Total</span> <strong id="carrito-total"></strong></p>
+        <form id="form-pago" novalidate>
+          <div class="campo">
+            <label for="pago-nombre">Nombre</label>
+            <input id="pago-nombre" name="nombre" type="text" autocomplete="name" maxlength="80" required>
+          </div>
+          <div class="campos-dos">
+            <div class="campo">
+              <label for="pago-email">Correo (para el justificante)</label>
+              <input id="pago-email" name="email" type="email" autocomplete="email" maxlength="120" required>
+            </div>
+            <div class="campo">
+              <label for="pago-telefono">Teléfono (opcional)</label>
+              <input id="pago-telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+            </div>
+          </div>
+          <label class="casilla"><input type="checkbox" name="es_regalo" id="es-regalo"> Es un regalo</label>
+          <div id="campos-regalo" hidden>
+            <div class="campo">
+              <label for="regalo-para">¿Para quién es?</label>
+              <input id="regalo-para" name="regalo_para" type="text" maxlength="80">
+            </div>
+            <div class="campo">
+              <label for="regalo-mensaje">Mensaje para la tarjeta (opcional)</label>
+              <input id="regalo-mensaje" name="regalo_mensaje" type="text" maxlength="300">
+            </div>
+          </div>
+          <div class="trampa" aria-hidden="true">
+            <label for="pago-web">No rellenes este campo</label>
+            <input id="pago-web" name="web" type="text" tabindex="-1" autocomplete="off">
+          </div>
+          <p class="aviso" id="carrito-error" role="alert" hidden></p>
+          <p class="aviso" id="pago-no-disponible" hidden>El pago online estará disponible muy pronto. Mientras tanto puedes reservar tu cita y pagar en el centro, en efectivo o por Bizum.</p>
+          <button class="boton boton--bermellon boton--ancho" type="submit" id="boton-pagar">Pagar con tarjeta</button>
+          <p class="nota">Pago seguro en la página de Stripe: aquí no se guarda ningún dato de tu tarjeta. Después de pagar, reserva tu sesión con el mismo correo.</p>
+        </form>
+      </div>
+    </div>
+  </dialog>

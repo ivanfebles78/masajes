@@ -1,6 +1,7 @@
 // API de administración: sesión, citas, horario, días bloqueados y ajustes.
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
+import { rutasEditor } from './editor.js';
 import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { COSTE_BCRYPT } from '../db.js';
@@ -60,6 +61,17 @@ export function rutasAdmin({ db, ahora, limitar }) {
     next();
   }
 
+  // Defensa añadida a la cookie SameSite: los navegadores indican de dónde sale
+  // cada petición; un cambio lanzado desde otra web se rechaza.
+  router.use((req, res, next) => {
+    const origen = req.get('sec-fetch-site');
+    const esLectura = req.method === 'GET' || req.method === 'HEAD';
+    if (!esLectura && origen && origen !== 'same-origin' && origen !== 'none') {
+      return res.status(403).json({ ok: false, error: 'Petición no permitida.' });
+    }
+    next();
+  });
+
   router.post('/login', limiteLogin, async (req, res) => {
     const usuario = typeof req.body?.usuario === 'string' ? req.body.usuario.trim() : '';
     const clave = typeof req.body?.clave === 'string' ? req.body.clave : '';
@@ -115,6 +127,8 @@ export function rutasAdmin({ db, ahora, limitar }) {
     if (rows.length === 0) return res.status(404).json({ ok: false, error: 'La cita no existe o ya estaba cancelada.' });
     res.json({ ok: true });
   });
+
+  router.use(rutasEditor({ db }));
 
   router.get('/pedidos', async (_req, res) => {
     const { rows } = await db.query(

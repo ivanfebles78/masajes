@@ -43,6 +43,7 @@ export async function leerAjustes(db) {
     nombre_salon: crudos.nombre_salon,
     direccion: crudos.direccion,
     telefono_salon: crudos.telefono_salon,
+    email_contacto: crudos.email_contacto,
     antelacion_horas: Number(crudos.antelacion_horas),
     max_dias: Number(crudos.max_dias),
   };

@@ -7,10 +7,11 @@ import { LIMITES } from './config.js';
 import { rutasPublicas } from './rutas/publicas.js';
 import { rutasAdmin } from './rutas/admin.js';
 import { rutasTienda, rutaWebhook } from './rutas/tienda.js';
+import { rutasWeb } from './rutas/web.js';
 import { crearPagos } from './pagos.js';
 
 const DIR_PUBLICO = fileURLToPath(new URL('../public', import.meta.url));
-const LIMITE_JSON = '10kb';
+const LIMITE_JSON = '40kb';
 
 /**
  * @param {{ db: object, notificador: object, secretoSesion: string,
@@ -38,7 +39,8 @@ export function crearApp({
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
-        frameSrc: ["'none'"],
+        // Vídeos incrustados desde el editor web.
+        frameSrc: ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
@@ -70,6 +72,9 @@ export function crearApp({
   app.use('/api', rutasTienda({ db, pagos, notificador, limitar, urlPublica }));
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'No encontrado.' }));
 
+  // La portada se genera con las secciones guardadas; el resto son ficheros.
+  app.use(rutasWeb({ db }));
+
   // Sin caché larga: los ficheros no llevan huella y deben ir a la par que la API.
   app.use(express.static(DIR_PUBLICO, { extensions: ['html'], maxAge: 0 }));
   app.use((_req, res) => res.status(404).sendFile('404.html', { root: DIR_PUBLICO }));
@@ -81,7 +86,11 @@ export function crearApp({
       console.error('[error]', err);
       return res.status(500).json({ ok: false, error: 'Ha ocurrido un error. Inténtalo de nuevo.' });
     }
-    const mensaje = err.type === 'entity.parse.failed' ? 'Petición no válida.' : err.message;
+    const MENSAJES = {
+      'entity.parse.failed': 'Petición no válida.',
+      'entity.too.large': 'El fichero o el texto enviado pesa demasiado.',
+    };
+    const mensaje = MENSAJES[err.type] ?? err.message;
     res.status(status).json({ ok: false, error: mensaje, campo: err.campo ?? undefined });
   });
 

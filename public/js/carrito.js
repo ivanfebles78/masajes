@@ -124,6 +124,7 @@ async function pagar(evento) {
       metodo: 'POST',
       cuerpo: {
         lineas: lineas().map(({ id, cantidad }) => ({ id, cantidad })),
+        total_visto: total(),
         nombre: datos.get('nombre'),
         email: datos.get('email'),
         telefono: datos.get('telefono'),

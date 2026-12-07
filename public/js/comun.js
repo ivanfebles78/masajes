@@ -77,11 +77,15 @@ export function fechaLarga(fecha) {
     .format(aUTC(fecha));
 }
 
-const FORMATO_EUROS = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const formatoEuros = (decimales) => new Intl.NumberFormat('es-ES', {
+  style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales,
+});
+const EUROS_REDONDOS = formatoEuros(0);
+const EUROS_CON_CENTIMOS = formatoEuros(2);
 
-/** 5500 → «55 €». */
+/** 5500 → «55 €»; 6250 → «62,50 €». */
 export function euros(centimos) {
-  return FORMATO_EUROS.format(centimos / 100);
+  return (centimos % 100 === 0 ? EUROS_REDONDOS : EUROS_CON_CENTIMOS).format(centimos / 100);
 }
 
 export function mayuscula(texto) {

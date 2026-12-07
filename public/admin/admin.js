@@ -1,8 +1,9 @@
 // Panel de administración.
+import { cargarEditor, cargarPrecios, iniciarEditor } from '/admin/editor.js';
 import { api, el, euros, DIAS, NOMBRE_TURNO, NOMBRE_CANAL, fechaLarga, mayuscula, pintarNombre } from '/js/comun.js';
 
 const $ = (id) => document.getElementById(id);
-const SECCIONES = ['citas', 'pedidos', 'horario', 'bloqueos', 'ajustes'];
+const SECCIONES = ['citas', 'pedidos', 'web', 'precios', 'horario', 'bloqueos', 'ajustes'];
 const NOMBRE_SERVICIO = { shiatsu: 'Shiatsu Zen', camilla: 'Masaje en camilla' };
 const MS_AVISO = 4000;
 const TURNOS = ['manana', 'mediodia', 'tarde'];
@@ -235,6 +236,7 @@ function pintarAjustes(ajustes) {
   $('aj-nombre').value = ajustes.nombre_salon;
   $('aj-direccion').value = ajustes.direccion;
   $('aj-telefono').value = ajustes.telefono_salon;
+  $('aj-email').value = ajustes.email_contacto;
   $('aj-antelacion').value = ajustes.antelacion_horas;
   $('aj-max').value = ajustes.max_dias;
 }
@@ -271,7 +273,7 @@ async function cambiarClave(evento) {
 }
 
 /* ---------- Navegación y sesión ---------- */
-const CARGADORES = { citas: cargarCitas, pedidos: cargarPedidos, horario: cargarHorario, bloqueos: cargarBloqueos, ajustes: cargarAjustes };
+const CARGADORES = { citas: cargarCitas, pedidos: cargarPedidos, web: cargarEditor, precios: cargarPrecios, horario: cargarHorario, bloqueos: cargarBloqueos, ajustes: cargarAjustes };
 
 function abrirPestana(nombre) {
   for (const seccion of SECCIONES) {
@@ -309,6 +311,7 @@ async function salir() {
 }
 
 async function iniciar() {
+  iniciarEditor({ intentar, avisar });
   $('form-acceso').addEventListener('submit', entrar);
   $('salir').addEventListener('click', salir);
   $('form-filtro').addEventListener('submit', (e) => { e.preventDefault(); cargarCitas(); });

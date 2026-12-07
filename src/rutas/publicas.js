@@ -1,7 +1,8 @@
 // API pública: información del salón, disponibilidad por turno y reserva.
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { AJUSTES_POR_DEFECTO, PRODUCTOS, SERVICIOS, TURNOS } from '../config.js';
+import { AJUSTES_POR_DEFECTO, SERVICIOS, TURNOS } from '../config.js';
+import { leerProductos } from '../catalogo.js';
 import { validarCita, validarConsulta } from '../validacion.js';
 import {
   crearCita,
@@ -34,7 +35,7 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
   const limiteReservas = limitador(VENTANA_RESERVA_MS, MAX_RESERVAS, 'Demasiadas reservas desde tu conexión. Llámanos, por favor.', limitar);
 
   router.get('/info', limiteConsultas, async (_req, res) => {
-    const [ajustes, horario] = await Promise.all([leerAjustes(db), leerHorario(db)]);
+    const [ajustes, horario, productos] = await Promise.all([leerAjustes(db), leerHorario(db), leerProductos(db)]);
     const hoy = ahoraEnSalon(ahora()).fecha;
     res.json({
       ok: true,
@@ -44,7 +45,7 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
         telefono: ajustes.telefono_salon,
         servicios: SERVICIOS,
         turnos: TURNOS,
-        productos: PRODUCTOS,
+        productos,
         pagoOnline: pagos.activo,
         hoy,
         ultimoDia: sumarDias(hoy, ajustes.max_dias),

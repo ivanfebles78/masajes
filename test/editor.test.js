@@ -1,0 +1,283 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { conectarBD, prepararBD } from '../src/db.js';
+import { crearNotificador } from '../src/notificaciones.js';
+import { crearPagos } from '../src/pagos.js';
+import { crearApp } from '../src/app.js';
+import { enlaceIncrustable } from '../src/medios.js';
+import { rico, enLinea } from '../src/texto.js';
+
+const CLAVE = 'clave-de-pruebas-1';
+const silencio = { info() {}, warn() {}, error() {} };
+// PNG mínimo válido de 1×1 píxel.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+let db;
+let servidor;
+let base;
+let cookie = '';
+const sesionesStripe = [];
+
+const stripeFalso = {
+  checkout: {
+    sessions: {
+      async create(parametros) {
+        sesionesStripe.push(parametros);
+        return { id: `cs_test_${String(sesionesStripe.length).padStart(12, '0')}`, url: 'https://checkout.stripe.test/x' };
+      },
+    },
+  },
+};
+
+async function pedir(ruta, { metodo = 'GET', cuerpo, crudo, sesion = true, cabeceras = {} } = {}) {
+  const respuesta = await fetch(base + ruta, {
+    method: metodo,
+    headers: {
+      ...(cuerpo ? { 'Content-Type': 'application/json' } : {}),
+      ...(crudo ? { 'Content-Type': 'application/octet-stream' } : {}),
+      ...(sesion ? { Cookie: cookie } : {}),
+      ...cabeceras,
+    },
+    body: cuerpo ? JSON.stringify(cuerpo) : crudo,
+  });
+  const tipo = respuesta.headers.get('content-type') ?? '';
+  const datos = tipo.includes('json') ? await respuesta.json() : Buffer.from(await respuesta.arrayBuffer());
+  return { status: respuesta.status, json: datos, cabeceras: respuesta.headers };
+}
+
+const web = async () => (await pedir('/', { sesion: false })).json.toString('utf8');
+const secciones = async () => (await pedir('/api/admin/secciones')).json.data.secciones;
+const porClave = async (clave) => (await secciones()).find((s) => s.clave === clave);
+const campos = ({ antetitulo, titulo, texto, media_tipo, media_url, visible }) =>
+  ({ antetitulo, titulo, texto, media_tipo, media_url, visible });
+
+before(async () => {
+  const env = { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE };
+  db = await conectarBD(env);
+  await prepararBD(db, env);
+  const app = crearApp({
+    db,
+    notificador: crearNotificador({ env: {}, log: silencio }),
+    secretoSesion: 'x'.repeat(40),
+    limitar: false,
+    pagos: crearPagos({ env: {}, cliente: stripeFalso }),
+    urlBase: 'https://pausatzen.test',
+  });
+  servidor = app.listen(0);
+  base = `http://127.0.0.1:${servidor.address().port}`;
+  const login = await fetch(`${base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ usuario: 'admin', clave: CLAVE }),
+  });
+  cookie = login.headers.getSetCookie().map((g) => g.split(';')[0]).join('; ');
+});
+
+after(async () => {
+  servidor.close();
+  await db.cerrar();
+});
+
+test('el texto con formato se convierte en HTML y nunca deja pasar etiquetas', () => {
+  assert.equal(enLinea('Manos que *escuchan* <b>'), 'Manos que <em>escuchan</em> &lt;b&gt;');
+  assert.equal(
+    rico('Hola\n\n- uno\n- dos\n\n## Frase\nDetalle\n\n> Nota <script>'),
+    '<p>Hola</p>\n<ul class="rico__lista"><li>uno</li><li>dos</li></ul>\n'
+    + '<p class="rico__sub">Frase</p><p>Detalle</p>\n<p class="rico__nota">Nota &lt;script&gt;</p>',
+  );
+});
+
+test('solo se aceptan enlaces de vídeo de YouTube y Vimeo', () => {
+  assert.equal(enlaceIncrustable('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  assert.equal(enlaceIncrustable('https://youtu.be/dQw4w9WgXcQ?t=3'), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  assert.equal(enlaceIncrustable('https://vimeo.com/123456789'), 'https://player.vimeo.com/video/123456789');
+  assert.equal(enlaceIncrustable('https://evil.example/watch?v=dQw4w9WgXcQ'), null);
+  assert.equal(enlaceIncrustable('javascript:alert(1)'), null);
+  assert.equal(enlaceIncrustable('http://youtu.be/dQw4w9WgXcQ'), null);
+});
+
+test('la web se genera con el contenido inicial y en su orden', async () => {
+  const html = await web();
+  assert.ok(html.includes('<h1 id="titulo-portada">Manos que <em>escuchan</em> al cuerpo.</h1>'));
+  assert.ok(html.includes('Política de reservas.'));
+  assert.ok(html.includes('id="form-datos"'), 'conserva el formulario de reserva');
+  assert.ok(html.includes('id="carrito"'), 'conserva el carrito');
+  const orden = ['id="portada"', 'id="masajes"', 'id="ventosas"', 'id="franja"', 'id="reservar"', 'id="politica"', 'id="contacto"', 'id="horario"']
+    .map((marca) => html.indexOf(marca));
+  assert.ok(orden.every((p) => p > 0));
+  assert.deepEqual(orden, [...orden].sort((a, b) => a - b));
+});
+
+test('el editor exige sesión de administrador', async () => {
+  for (const [ruta, metodo] of [['/api/admin/secciones', 'GET'], ['/api/admin/secciones', 'POST'],
+    ['/api/admin/medios', 'POST'], ['/api/admin/precios', 'PUT']]) {
+    assert.equal((await pedir(ruta, { metodo, sesion: false })).status, 401, `${metodo} ${ruta}`);
+  }
+});
+
+test('cambiar el título y el texto de una sección se refleja en la web', async () => {
+  const portada = await porClave('portada');
+  const r = await pedir(`/api/admin/secciones/${portada.id}`, {
+    metodo: 'PUT',
+    cuerpo: { ...campos(portada), titulo: 'Un respiro *de verdad* <script>alert(1)</script>', texto: 'Primer párrafo.\n\nSegundo párrafo.', visible: false },
+  });
+  assert.equal(r.status, 200);
+  const html = await web();
+  assert.ok(html.includes('Un respiro <em>de verdad</em> &lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('<p>Primer párrafo.</p>\n<p>Segundo párrafo.</p>'));
+  // La portada no se puede ocultar aunque se pida.
+  assert.equal((await porClave('portada')).visible, true);
+});
+
+test('se puede añadir una sección en una posición, moverla, ocultarla y borrarla', async () => {
+  const masajes = await porClave('masajes');
+  const crear = await pedir('/api/admin/secciones', {
+    metodo: 'POST',
+    cuerpo: { antetitulo: 'Novedad', titulo: 'Bonos de Navidad', texto: '- Uno\n- Dos', media_tipo: '', media_url: '', visible: true, despues_de: masajes.id },
+  });
+  assert.equal(crear.status, 201);
+  const nueva = crear.json.data.id;
+  let principales = (await secciones()).filter((s) => s.dentro_de === null);
+  assert.deepEqual(principales.slice(0, 3).map((s) => s.clave ?? s.id), ['portada', 'masajes', nueva]);
+  let html = await web();
+  assert.ok(html.indexOf('Bonos de Navidad') > html.indexOf('id="masajes"'));
+  assert.ok(html.indexOf('Bonos de Navidad') < html.indexOf('id="ventosas"'));
+  assert.ok(html.includes('<ul class="rico__lista"><li>Uno</li><li>Dos</li></ul>'));
+
+  // Moverla al final.
+  const ids = principales.map((s) => s.id).filter((id) => id !== nueva);
+  assert.equal((await pedir('/api/admin/secciones/orden', { metodo: 'PUT', cuerpo: { ids: [...ids, nueva] } })).status, 200);
+  html = await web();
+  assert.ok(html.indexOf('Bonos de Navidad') > html.indexOf('id="horario"'));
+  // Un orden que no incluye todas las secciones se rechaza.
+  assert.equal((await pedir('/api/admin/secciones/orden', { metodo: 'PUT', cuerpo: { ids: [nueva] } })).status, 400);
+
+  // Ocultarla.
+  const actual = (await secciones()).find((s) => s.id === nueva);
+  await pedir(`/api/admin/secciones/${nueva}`, { metodo: 'PUT', cuerpo: { ...campos(actual), visible: false } });
+  assert.ok(!(await web()).includes('Bonos de Navidad'));
+
+  // Borrarla; las de serie no se pueden borrar.
+  assert.equal((await pedir(`/api/admin/secciones/${nueva}`, { metodo: 'DELETE' })).status, 200);
+  assert.equal((await pedir(`/api/admin/secciones/${nueva}`, { metodo: 'DELETE' })).status, 404);
+  assert.equal((await pedir(`/api/admin/secciones/${masajes.id}`, { metodo: 'DELETE' })).status, 400);
+  principales = (await secciones()).filter((s) => s.dentro_de === null);
+  assert.ok(principales.some((s) => s.clave === 'masajes'));
+});
+
+test('ocultar una sección de serie la quita de la web y del menú', async () => {
+  const politica = await porClave('politica');
+  await pedir(`/api/admin/secciones/${politica.id}`, { metodo: 'PUT', cuerpo: { ...campos(politica), visible: false } });
+  let html = await web();
+  assert.ok(!html.includes('id="politica"'));
+  assert.ok(!html.includes('<a href="#politica">Reservas</a>'));
+  await pedir(`/api/admin/secciones/${politica.id}`, { metodo: 'PUT', cuerpo: { ...campos(politica), visible: true } });
+  html = await web();
+  assert.ok(html.includes('<a href="#politica">Reservas</a>'));
+});
+
+test('valida título, longitud del contenido y tipo de medio', async () => {
+  const ventosas = await porClave('ventosas');
+  const cambiar = (extra) => pedir(`/api/admin/secciones/${ventosas.id}`, { metodo: 'PUT', cuerpo: { ...campos(ventosas), ...extra } });
+  assert.equal((await cambiar({ titulo: '  ' })).status, 400);
+  assert.equal((await cambiar({ texto: 'x'.repeat(6001) })).status, 400);
+  assert.equal((await cambiar({ media_tipo: 'imagen', media_url: 'https://evil.example/a.png' })).status, 400);
+  assert.equal((await cambiar({ media_tipo: 'imagen', media_url: '/medios/999999' })).status, 400);
+  assert.equal((await cambiar({ media_tipo: 'enlace', media_url: 'https://evil.example/video' })).status, 400);
+  assert.equal((await cambiar({ media_tipo: 'iframe', media_url: 'x' })).status, 400);
+  const conVideo = await cambiar({ media_tipo: 'enlace', media_url: 'https://youtu.be/dQw4w9WgXcQ' });
+  assert.equal(conVideo.status, 200);
+  assert.ok((await web()).includes('<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"'));
+  await cambiar({});
+});
+
+test('sube una foto, la sirve y la usa en una sección; rechaza ficheros que no son foto ni vídeo', async () => {
+  const subida = await pedir('/api/admin/medios', { metodo: 'POST', crudo: PNG });
+  assert.equal(subida.status, 201);
+  assert.equal(subida.json.data.tipo, 'imagen');
+  const { url } = subida.json.data;
+  assert.match(url, /^\/medios\/\d+$/);
+
+  const servida = await pedir(url, { sesion: false });
+  assert.equal(servida.status, 200);
+  assert.equal(servida.cabeceras.get('content-type'), 'image/png');
+  assert.equal(servida.cabeceras.get('x-content-type-options'), 'nosniff');
+  assert.ok(servida.json.equals(PNG));
+  const tramo = await pedir(url, { sesion: false, cabeceras: { Range: 'bytes=0-3' } });
+  assert.equal(tramo.status, 206);
+  assert.equal(tramo.cabeceras.get('content-range'), `bytes 0-3/${PNG.length}`);
+  assert.equal(tramo.json.length, 4);
+  assert.equal((await pedir(url, { sesion: false, cabeceras: { Range: 'bytes=9999-' } })).status, 416);
+  assert.equal((await pedir('/medios/987654', { sesion: false })).status, 404);
+
+  const franja = await porClave('franja');
+  // Decir que es un vídeo cuando es una foto no cuela.
+  const mentira = await pedir(`/api/admin/secciones/${franja.id}`, { metodo: 'PUT', cuerpo: { ...campos(franja), media_tipo: 'video', media_url: url } });
+  assert.equal(mentira.status, 400);
+  const bien = await pedir(`/api/admin/secciones/${franja.id}`, { metodo: 'PUT', cuerpo: { ...campos(franja), media_tipo: 'imagen', media_url: url } });
+  assert.equal(bien.status, 200);
+  assert.ok((await web()).includes(`<img class="franja__media" src="${url}"`));
+
+  // Una foto HEIC (del iPhone) comparte firma con el MP4 pero no es un vídeo: se rechaza.
+  const heic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(4), Buffer.from('mif1heic'), Buffer.alloc(16)]);
+  assert.equal((await pedir('/api/admin/medios', { metodo: 'POST', crudo: heic })).status, 400);
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(4), Buffer.from('isommp42'), Buffer.alloc(16)]);
+  assert.equal((await pedir('/api/admin/medios', { metodo: 'POST', crudo: mp4 })).json.data.tipo, 'video');
+  const avif = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmif1'), Buffer.alloc(4), Buffer.from('avifmiaf'), Buffer.alloc(16)]);
+  assert.equal((await pedir('/api/admin/medios', { metodo: 'POST', crudo: avif })).json.data.tipo, 'imagen');
+  // Un cambio lanzado desde otra web se rechaza aunque lleve la sesión.
+  const ajeno = await pedir('/api/admin/medios', { metodo: 'POST', crudo: PNG, cabeceras: { 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(ajeno.status, 403);
+
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  assert.equal((await pedir('/api/admin/medios', { metodo: 'POST', crudo: svg })).status, 400);
+  const html = Buffer.from('<!doctype html><html><body><script>alert(1)</script></body></html>');
+  assert.equal((await pedir('/api/admin/medios', { metodo: 'POST', crudo: html })).status, 400);
+});
+
+test('cambiar un precio en el panel cambia la web, el catálogo y lo que se cobra', async () => {
+  const antes = (await pedir('/api/admin/precios')).json.data.productos;
+  assert.equal(antes.find((p) => p.id === 'shiatsu-75').precio_cent, 5500);
+  assert.match(await web(), /tarifa__precio">55\s€/);
+
+  const cambio = await pedir('/api/admin/precios', { metodo: 'PUT', cuerpo: { precios: [{ id: 'shiatsu-75', precio_cent: 6250 }] } });
+  assert.equal(cambio.status, 200);
+  const info = (await pedir('/api/info', { sesion: false })).json.data;
+  assert.equal(info.productos.find((p) => p.id === 'shiatsu-75').precio_cent, 6250);
+  assert.equal(info.productos.find((p) => p.id === 'camilla-60').precio_cent, 6000);
+  assert.match(await web(), /62,50\s€/);
+
+  const compra = await pedir('/api/pedidos', {
+    metodo: 'POST', sesion: false,
+    cuerpo: { nombre: 'Ana', email: 'ana@ejemplo.test', lineas: [{ id: 'shiatsu-75', cantidad: 2 }], total_visto: 12500 },
+  });
+  assert.equal(compra.status, 201);
+  // Un carrito abierto con el precio antiguo no se cobra al precio nuevo sin avisar.
+  const antiguo = await pedir('/api/pedidos', {
+    metodo: 'POST', sesion: false,
+    cuerpo: { nombre: 'Ana', email: 'ana@ejemplo.test', lineas: [{ id: 'shiatsu-75', cantidad: 2 }], total_visto: 11000 },
+  });
+  assert.equal(antiguo.status, 409);
+  assert.equal(sesionesStripe.at(-1).line_items[0].price_data.unit_amount, 6250);
+  const { rows } = await db.query('SELECT total_cent FROM pedidos ORDER BY id DESC LIMIT 1');
+  assert.equal(rows[0].total_cent, 12500);
+});
+
+test('rechaza precios absurdos o de productos inventados', async () => {
+  const poner = (precios) => pedir('/api/admin/precios', { metodo: 'PUT', cuerpo: { precios } });
+  assert.equal((await poner([{ id: 'shiatsu-75', precio_cent: 0 }])).status, 400);
+  assert.equal((await poner([{ id: 'shiatsu-75', precio_cent: 55.5 }])).status, 400);
+  assert.equal((await poner([{ id: 'shiatsu-75', precio_cent: 99_999_999 }])).status, 400);
+  assert.equal((await poner([{ id: 'masaje-gratis', precio_cent: 100 }])).status, 400);
+  assert.equal((await poner([])).status, 400);
+});
+
+test('el correo y el teléfono de contacto salen de los ajustes', async () => {
+  const mal = await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { email_contacto: 'no-es-correo' } });
+  assert.equal(mal.status, 400);
+  await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { email_contacto: 'hola@pausatzen.test', telefono_salon: '+34 600 00 00 00' } });
+  const html = await web();
+  assert.ok(html.includes('<a href="mailto:hola@pausatzen.test">hola@pausatzen.test</a>'));
+  assert.ok(html.includes('<a href="tel:+34600000000">+34 600 00 00 00</a>'));
+});

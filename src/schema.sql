@@ -87,6 +87,38 @@ CREATE TABLE IF NOT EXISTS pedido_lineas (
 );
 CREATE INDEX IF NOT EXISTS pedido_lineas_pedido ON pedido_lineas (pedido_id);
 
+-- Secciones editables de la web. `clave` identifica las que trae la web de
+-- serie; las que crea el administrador no tienen. `dentro_de` es la clave de la
+-- sección que la contiene (fichas de masaje, recuadro de empresas).
+CREATE TABLE IF NOT EXISTS secciones (
+  id          SERIAL PRIMARY KEY,
+  clave       TEXT UNIQUE,
+  tipo        TEXT NOT NULL,
+  dentro_de   TEXT,
+  antetitulo  TEXT NOT NULL DEFAULT '',
+  titulo      TEXT NOT NULL,
+  texto       TEXT NOT NULL DEFAULT '',
+  media_tipo  TEXT NOT NULL DEFAULT '' CHECK (media_tipo IN ('', 'imagen', 'video', 'enlace')),
+  media_url   TEXT NOT NULL DEFAULT '',
+  posicion    INTEGER NOT NULL DEFAULT 0,
+  visible     BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- Fotos y vídeos subidos desde el panel.
+CREATE TABLE IF NOT EXISTS medios (
+  id         SERIAL PRIMARY KEY,
+  mime       TEXT NOT NULL,
+  datos      BYTEA NOT NULL,
+  tamano     INTEGER NOT NULL,
+  creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Precio vigente de cada producto de la tienda (céntimos de euro).
+CREATE TABLE IF NOT EXISTS precios (
+  producto_id  TEXT PRIMARY KEY,
+  precio_cent  INTEGER NOT NULL CHECK (precio_cent > 0)
+);
+
 -- Bases de datos creadas antes de existir el turno de mediodía: se rehacen las
 -- restricciones para admitirlo (es idempotente).
 ALTER TABLE horario DROP CONSTRAINT IF EXISTS horario_turno_check;
