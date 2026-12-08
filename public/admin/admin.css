@@ -270,3 +270,22 @@
   .cal__dia.es-cerrado .cal__numero { text-decoration: line-through; }
   .turno-edit--dia { grid-template-columns: 5.6rem var(--ancho-hora) auto var(--ancho-hora); gap: 0.35rem; }
 }
+
+/* Aviso del panel: flota sobre la página para verse sin tener que subir. */
+#aviso-panel {
+  position: fixed; z-index: 1000; left: 50%; bottom: clamp(1rem, 4vh, 2.5rem);
+  transform: translateX(-50%);
+  width: max-content; max-width: min(34rem, calc(100vw - 2rem));
+  margin: 0; padding: 0.95rem 1.3rem;
+  background: var(--tinta); color: var(--papel);
+  border-left: 6px solid var(--bermellon); border-radius: 4px;
+  box-shadow: 0 14px 36px rgba(29, 27, 24, 0.32);
+  font-weight: 600;
+  animation: aviso-sube var(--normal) var(--salida) both;
+}
+#aviso-panel.aviso--ok { border-left-color: #a9c48f; }
+@keyframes aviso-sube {
+  from { opacity: 0; transform: translate(-50%, 1rem); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) { #aviso-panel { animation: none; } }
