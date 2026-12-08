@@ -16,6 +16,9 @@ let baseSinPagos;
 const correos = [];
 const sesionesCreadas = [];
 const pagadas = new Set();
+const caducadas = [];
+// Si se define, se ejecuta al cerrar una sesión (para simular que Stripe falla).
+let alCaducar = null;
 
 // Stripe simulado: registra lo que se le pide y deja decidir qué sesiones están pagadas.
 const stripeFalso = {
@@ -29,7 +32,14 @@ const stripeFalso = {
       async retrieve(id) {
         const creada = sesionesCreadas.find((s) => s.id === id);
         const importe = creada.parametros.line_items.reduce((t, l) => t + l.quantity * l.price_data.unit_amount, 0);
-        return { id, payment_status: pagadas.has(id) ? 'paid' : 'unpaid', amount_total: importe, currency: 'eur' };
+        return {
+          id, payment_status: pagadas.has(id) ? 'paid' : 'unpaid', amount_total: importe, currency: 'eur',
+          client_reference_id: creada.parametros.client_reference_id ?? null,
+        };
+      },
+      async expire(id) {
+        if (alCaducar) await alCaducar(id);
+        caducadas.push(id);
       },
     },
   },
@@ -231,4 +241,269 @@ test('el administrador ve los pedidos con sus líneas', async () => {
   assert.equal(regalo.regalo_para, 'Marta');
   assert.deepEqual(regalo.lineas, [{ nombre: 'Masaje en camilla · sesión de 90 min', cantidad: 1 }]);
   assert.match(regalo.creado, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+});
+
+/* ---------- Vales pagados por Bizum (Stripe) ---------- */
+const URL_VALE = /^https:\/\/pausatzen\.test\/vale\?t=([0-9a-f]{48})$/;
+const pedirVale = (extra = {}, origen = base) => pedir('/api/vales', {
+  metodo: 'POST', origen, cuerpo: { ...CLIENTE, producto: 'shiatsu-75', es_regalo: true, para: 'Lucía Regalada', ...extra },
+});
+const pagarVale = (t, origen = base) => pedir('/api/vales/pagar', { metodo: 'POST', cuerpo: { t }, origen });
+const estadoDeVale = async (token) => (await pedir(`/api/vales/estado?t=${token}`)).json.data;
+const tokenDe = (sesion) => URL_VALE.exec(sesion.parametros.success_url)[1];
+const valeEnBD = async (token) =>
+  (await db.query('SELECT id, estado, stripe_sesion, precio_cent FROM vales WHERE token = $1', [token])).rows[0];
+const cobrado = (id, extra = {}) => ({ id, payment_status: 'paid', amount_total: 5500, currency: 'eur', ...extra });
+
+/** Pide un vale con el pago online activo y devuelve su token y la sesión de Stripe abierta. */
+async function valeConPagoAbierto(extra) {
+  const r = await pedirVale(extra);
+  assert.equal(r.status, 201);
+  const sesion = sesionesCreadas.at(-1);
+  return { token: tokenDe(sesion), sesion, url: r.json.data.url };
+}
+
+async function sesionDeAdmin() {
+  const login = await fetch(`${base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ usuario: 'admin', clave: 'clave-de-pruebas-1' }),
+  });
+  return { Cookie: login.headers.getSetCookie().map((g) => g.split(';')[0]).join('; ') };
+}
+
+test('con el pago online activo, pedir un vale abre el pago por Bizum y guarda la sesión', async () => {
+  const { token, sesion, url } = await valeConPagoAbierto();
+  assert.equal(url, `https://checkout.stripe.test/pagar/${sesion.id}`);
+  const { parametros } = sesion;
+  assert.equal(parametros.mode, 'payment');
+  assert.deepEqual(parametros.payment_method_types, ['bizum']);
+  assert.equal(parametros.customer_email, 'ana@ejemplo.test');
+  // El importe lo pone el servidor con el precio del catálogo.
+  assert.deepEqual(parametros.line_items.map((l) => [l.quantity, l.price_data.unit_amount, l.price_data.currency]), [[1, 5500, 'eur']]);
+  // Tanto si paga como si lo deja, vuelve a la página de su vale.
+  assert.equal(parametros.success_url, `https://pausatzen.test/vale?t=${token}`);
+  assert.equal(parametros.cancel_url, parametros.success_url);
+
+  const guardado = await valeEnBD(token);
+  assert.equal(guardado.estado, 'pendiente');
+  assert.equal(guardado.stripe_sesion, sesion.id);
+  assert.equal(parametros.client_reference_id, `vale-${guardado.id}`);
+
+  const vale = await estadoDeVale(token);
+  assert.equal(vale.estado, 'pendiente');
+  assert.equal(vale.codigo, null);
+  assert.equal(vale.pagoOnline, true);
+  assert.equal(vale.caducidad, 'seis_meses');
+});
+
+test('un vale pedido solo con teléfono abre el pago sin correo de cliente', async () => {
+  const { sesion, token } = await valeConPagoAbierto({ email: '', telefono: '612 111 222' });
+  assert.ok(!('customer_email' in sesion.parametros));
+  assert.deepEqual(sesion.parametros.payment_method_types, ['bizum']);
+  assert.equal((await valeEnBD(token)).stripe_sesion, sesion.id);
+});
+
+test('sin pago online el vale se crea igual y lleva a su propia página', async () => {
+  const creadas = sesionesCreadas.length;
+  const r = await pedirVale({}, baseSinPagos);
+  assert.equal(r.status, 201);
+  assert.match(r.json.data.url, /^\/vale\?t=[0-9a-f]{48}$/);
+  assert.equal(sesionesCreadas.length, creadas);
+  const token = r.json.data.url.split('=')[1];
+  assert.equal((await valeEnBD(token)).stripe_sesion, null);
+  // Y no se puede pagar online desde ahí.
+  assert.equal((await pagarVale(token, baseSinPagos)).status, 503);
+  assert.equal((await pedir(`/api/vales/estado?t=${token}`, { origen: baseSinPagos })).json.data.pagoOnline, false);
+});
+
+test('si Stripe falla al abrir el pago, el vale queda creado y se puede pagar después', async () => {
+  const original = stripeFalso.checkout.sessions.create;
+  stripeFalso.checkout.sessions.create = async () => { throw new Error('Stripe caído'); };
+  const r = await pedirVale();
+  stripeFalso.checkout.sessions.create = original;
+  assert.equal(r.status, 201);
+  const token = /^\/vale\?t=([0-9a-f]{48})$/.exec(r.json.data.url)[1];
+  assert.equal((await valeEnBD(token)).stripe_sesion, null);
+  const pago = await pagarVale(token);
+  assert.equal(pago.status, 200);
+  assert.equal(pago.json.data.url, `https://checkout.stripe.test/pagar/${sesionesCreadas.at(-1).id}`);
+  assert.equal((await valeEnBD(token)).stripe_sesion, sesionesCreadas.at(-1).id);
+});
+
+test('la página del vale pregunta a Stripe: cobrado, pasa a pagado, enseña el código y avisa una vez', async () => {
+  const { token, sesion } = await valeConPagoAbierto();
+  const enviados = correos.length;
+  assert.equal((await estadoDeVale(token)).estado, 'pendiente');
+  assert.equal(correos.length, enviados);
+
+  pagadas.add(sesion.id);
+  const vale = await estadoDeVale(token);
+  assert.equal(vale.estado, 'pagado');
+  assert.match(vale.codigo, /^PZ-[A-Z2-9]{6}$/);
+  assert.match(vale.valido_hasta, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(correos.length, enviados + 1);
+  assert.equal(correos.at(-1).subject, `Tu vale ${vale.codigo} está listo`);
+  assert.ok(correos.at(-1).text.includes(`https://pausatzen.test/vale?t=${token}`));
+
+  // Consultar otra vez no reenvía el correo ni cambia nada.
+  assert.deepEqual(await estadoDeVale(token), vale);
+  assert.equal(correos.length, enviados + 1);
+});
+
+test('un cobro cuyo importe o moneda no coincide no confirma el vale', async () => {
+  const { token, sesion } = await valeConPagoAbierto();
+  const enviados = correos.length;
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(sesion.id, { amount_total: 100 }))).status, 200);
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(sesion.id, { currency: 'usd' }))).status, 200);
+  assert.equal((await estadoDeVale(token)).estado, 'pendiente');
+
+  // Lo mismo al consultar: Stripe dice «pagada», pero por 55 € cuando el vale vale otra cosa.
+  await db.query('UPDATE vales SET precio_cent = 6000 WHERE token = $1', [token]);
+  pagadas.add(sesion.id);
+  const vale = await estadoDeVale(token);
+  assert.equal(vale.estado, 'pendiente');
+  assert.equal(vale.codigo, null);
+  assert.equal(correos.length, enviados);
+});
+
+test('el aviso de Stripe también confirma vales: una sola vez, con firma válida y solo si está cobrado', async () => {
+  const { token, sesion } = await valeConPagoAbierto();
+  const enviados = correos.length;
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(sesion.id), 'firma-falsa')).status, 400);
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(sesion.id, { payment_status: 'unpaid' }))).status, 200);
+  assert.equal((await estadoDeVale(token)).estado, 'pendiente');
+
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(sesion.id))).status, 200);
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(sesion.id))).status, 200);
+  const vale = await estadoDeVale(token);
+  assert.equal(vale.estado, 'pagado');
+  assert.match(vale.codigo, /^PZ-[A-Z2-9]{6}$/);
+  assert.equal(correos.length, enviados + 1);
+  assert.match(correos.at(-1).subject, /^Tu vale PZ-/);
+});
+
+test('el Bizum que se confirma más tarde (pago asíncrono) también paga el vale', async () => {
+  const { token, sesion } = await valeConPagoAbierto();
+  await avisoStripe('checkout.session.async_payment_succeeded', cobrado(sesion.id));
+  assert.equal((await estadoDeVale(token)).estado, 'pagado');
+});
+
+test('volver a pagar cierra la sesión anterior y abre otra', async () => {
+  const { token, sesion: primera } = await valeConPagoAbierto();
+  const r = await pagarVale(token);
+  assert.equal(r.status, 200);
+  const segunda = sesionesCreadas.at(-1);
+  assert.notEqual(segunda.id, primera.id);
+  assert.equal(r.json.data.url, `https://checkout.stripe.test/pagar/${segunda.id}`);
+  assert.ok(caducadas.includes(primera.id));
+  assert.ok(!caducadas.includes(segunda.id));
+  assert.deepEqual(segunda.parametros.payment_method_types, ['bizum']);
+  assert.equal(segunda.parametros.client_reference_id, primera.parametros.client_reference_id);
+  assert.equal((await valeEnBD(token)).stripe_sesion, segunda.id);
+  assert.equal((await estadoDeVale(token)).estado, 'pendiente');
+
+  // Solo se paga un vale que exista y esté pendiente.
+  assert.equal((await pagarVale('nada')).status, 404);
+  assert.equal((await pagarVale('a'.repeat(48))).status, 404);
+  assert.equal((await pedir('/api/vales/pagar', { metodo: 'POST', cuerpo: { t: 123 } })).status, 404);
+  pagadas.add(segunda.id);
+  assert.equal((await estadoDeVale(token)).estado, 'pagado');
+  assert.equal((await pagarVale(token)).status, 404);
+});
+
+test('pagar una sesión antigua ya sustituida también confirma el vale, por su referencia', async () => {
+  const { token, sesion: antigua } = await valeConPagoAbierto();
+  assert.equal((await pagarVale(token)).status, 200);
+  const nueva = sesionesCreadas.at(-1);
+  const { id } = await valeEnBD(token);
+  const enviados = correos.length;
+
+  // Sin referencia, o con una que no es de un vale, la sesión antigua no se reconoce.
+  await avisoStripe('checkout.session.completed', cobrado(antigua.id));
+  await avisoStripe('checkout.session.completed', cobrado(antigua.id, { client_reference_id: `vale-${id} OR 1=1` }));
+  await avisoStripe('checkout.session.completed', cobrado(antigua.id, { client_reference_id: 'PZ-ABCDEF' }));
+  assert.equal((await estadoDeVale(token)).estado, 'pendiente');
+  // Con la referencia de este vale pero otro importe, tampoco.
+  await avisoStripe('checkout.session.completed', cobrado(antigua.id, { client_reference_id: `vale-${id}`, amount_total: 100 }));
+  assert.equal((await estadoDeVale(token)).estado, 'pendiente');
+
+  assert.equal((await avisoStripe('checkout.session.completed', cobrado(antigua.id, { client_reference_id: `vale-${id}` }))).status, 200);
+  const vale = await estadoDeVale(token);
+  assert.equal(vale.estado, 'pagado');
+  assert.match(vale.codigo, /^PZ-[A-Z2-9]{6}$/);
+  assert.equal(correos.length, enviados + 1);
+  // La sesión nueva sigue siendo la guardada; ya no hay nada que pagar.
+  assert.equal((await valeEnBD(token)).stripe_sesion, nueva.id);
+  assert.equal((await pagarVale(token)).status, 404);
+});
+
+test('si la sesión anterior ya estaba cobrada, volver a pagar confirma el vale en vez de cobrar otra vez', async () => {
+  const { token, sesion } = await valeConPagoAbierto();
+  pagadas.add(sesion.id);
+  const creadas = sesionesCreadas.length;
+  const cerradas = caducadas.length;
+  const enviados = correos.length;
+  const r = await pagarVale(token);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.data.url, `https://pausatzen.test/vale?t=${token}`);
+  assert.equal(sesionesCreadas.length, creadas);
+  assert.equal(caducadas.length, cerradas);
+  assert.equal((await valeEnBD(token)).estado, 'pagado');
+  assert.equal(correos.length, enviados + 1);
+  assert.equal((await pagarVale(token)).status, 404);
+});
+
+test('si la sesión anterior no se puede cerrar, no se abre un segundo pago', async () => {
+  const { token, sesion } = await valeConPagoAbierto();
+  const creadas = sesionesCreadas.length;
+  alCaducar = async () => { throw new Error('Stripe no deja cerrar la sesión'); };
+  const r = await pagarVale(token);
+  assert.equal(r.status, 502);
+  assert.equal(sesionesCreadas.length, creadas);
+  assert.deepEqual(await valeEnBD(token).then((v) => [v.estado, v.stripe_sesion]), ['pendiente', sesion.id]);
+
+  // No se dejaba cerrar porque se estaba pagando justo entonces: se da por bueno.
+  alCaducar = async (id) => { pagadas.add(id); throw new Error('La sesión ya está completada'); };
+  const pagado = await pagarVale(token);
+  alCaducar = null;
+  assert.equal(pagado.status, 200);
+  assert.equal(pagado.json.data.url, `https://pausatzen.test/vale?t=${token}`);
+  assert.equal(sesionesCreadas.length, creadas);
+  assert.equal((await estadoDeVale(token)).estado, 'pagado');
+});
+
+test('cancelar un vale o marcarlo pagado desde el panel cierra su pago abierto en Stripe', async () => {
+  const cabeceras = await sesionDeAdmin();
+  const delPanel = async (token) => {
+    const { vales } = (await pedir('/api/admin/vales', { cabeceras })).json.data;
+    return vales.find((v) => v.token === token);
+  };
+
+  const cancelado = await valeConPagoAbierto();
+  const idCancelado = (await delPanel(cancelado.token)).id;
+  assert.ok(!caducadas.includes(cancelado.sesion.id));
+  assert.equal((await pedir(`/api/admin/vales/${idCancelado}/cancelar`, { metodo: 'POST', cabeceras })).status, 200);
+  assert.ok(caducadas.includes(cancelado.sesion.id));
+  assert.equal((await pedir(`/api/admin/vales/${idCancelado}/cancelar`, { metodo: 'POST', cabeceras })).status, 404);
+  // Un cobro que llegue después no resucita el vale cancelado.
+  await avisoStripe('checkout.session.completed', cobrado(cancelado.sesion.id));
+  const vale = await estadoDeVale(cancelado.token);
+  assert.equal(vale.estado, 'cancelado');
+  assert.equal(vale.codigo, null);
+
+  const enMano = await valeConPagoAbierto();
+  const idEnMano = (await delPanel(enMano.token)).id;
+  const enviados = correos.length;
+  assert.equal((await pedir(`/api/admin/vales/${idEnMano}/pagado`, { metodo: 'POST', cabeceras })).status, 200);
+  assert.ok(caducadas.includes(enMano.sesion.id));
+  assert.equal((await estadoDeVale(enMano.token)).estado, 'pagado');
+  assert.equal(correos.length, enviados + 1);
+  // Aunque Stripe no deje cerrar la sesión, la acción del panel se completa.
+  const otro = await valeConPagoAbierto();
+  alCaducar = async () => { throw new Error('Stripe caído'); };
+  const r = await pedir(`/api/admin/vales/${(await delPanel(otro.token)).id}/cancelar`, { metodo: 'POST', cabeceras });
+  alCaducar = null;
+  assert.equal(r.status, 200);
+  assert.equal((await estadoDeVale(otro.token)).estado, 'cancelado');
 });

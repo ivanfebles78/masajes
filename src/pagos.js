@@ -11,6 +11,8 @@ export const MONEDA = 'eur';
 export function crearPagos({ env = process.env, cliente = null } = {}) {
   const stripe = cliente ?? (env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null);
   const secretoWebhook = env.STRIPE_WEBHOOK_SECRET ?? '';
+  // Formas de pago de los vales. Bizum debe estar activado en la cuenta de Stripe.
+  const metodosDeVale = (env.STRIPE_METODOS_VALE || 'bizum').split(',').map((m) => m.trim()).filter(Boolean);
 
   return {
     /** Hay clave de Stripe: se puede cobrar. */
@@ -40,10 +42,37 @@ export function crearPagos({ env = process.env, cliente = null } = {}) {
       return { id: sesion.id, url: sesion.url };
     },
 
+    /** Sesión de pago de un vale (Bizum). El importe lo fija siempre el servidor. */
+    async crearSesionDeVale({ referencia, email, concepto, importe, urlExito, urlCancelacion }) {
+      const sesion = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        locale: 'es',
+        payment_method_types: metodosDeVale,
+        ...(email ? { customer_email: email } : {}),
+        client_reference_id: referencia,
+        metadata: { vale: referencia },
+        line_items: [{
+          quantity: 1,
+          price_data: { currency: MONEDA, unit_amount: importe, product_data: { name: concepto } },
+        }],
+        success_url: urlExito,
+        cancel_url: urlCancelacion,
+      });
+      return { id: sesion.id, url: sesion.url };
+    },
+
+    /** Cierra una sesión de pago que ya no se va a usar. */
+    async caducarSesion(idSesion) {
+      await stripe.checkout.sessions.expire(idSesion);
+    },
+
     /** Estado real del cobro de una sesión, preguntado directamente a Stripe. */
     async leerCobro(idSesion) {
       const sesion = await stripe.checkout.sessions.retrieve(idSesion);
-      return { pagada: sesion.payment_status === 'paid', importe: sesion.amount_total, moneda: sesion.currency };
+      return {
+        pagada: sesion.payment_status === 'paid', importe: sesion.amount_total, moneda: sesion.currency,
+        referencia: sesion.client_reference_id ?? null,
+      };
     },
 
     /** Verifica la firma del aviso de Stripe y devuelve el evento. Lanza si no es auténtico. */

@@ -71,6 +71,25 @@ export async function sembrarSecciones(db) {
       }
     }
   });
+
+  // Sección «para empresas» con el dosier descargable, al final de la web. El
+  // recuadro antiguo de la zona de contacto se oculta: decía lo mismo.
+  await unaVez(db, 'migracion_empresas', async (tx) => {
+    const existe = await tx.query("SELECT 1 FROM secciones WHERE clave = 'empresas'");
+    if (existe.rows.length === 0) {
+      const s = SECCIONES_INICIALES.find((x) => x.clave === 'empresas');
+      const { rows } = await tx.query(
+        `INSERT INTO secciones (clave, tipo, dentro_de, antetitulo, titulo, texto, media_tipo, media_url, posicion)
+         VALUES ($1, $2, NULL, $3, $4, $5, '', '', (SELECT COALESCE(max(posicion), 0) + 1 FROM secciones))
+         RETURNING id`,
+        [s.clave, s.tipo, s.antetitulo, s.titulo, s.texto],
+      );
+      for (const idioma of IDIOMAS_TRADUCIBLES) {
+        await guardarTraduccion(tx, rows[0].id, idioma, TRADUCCIONES_INICIALES.empresas[idioma]);
+      }
+    }
+    await tx.query("UPDATE secciones SET visible = FALSE WHERE clave = 'corporativo'");
+  });
 }
 
 /**

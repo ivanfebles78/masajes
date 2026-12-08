@@ -13,9 +13,19 @@ import {
   validarCambioClave,
   validarCitaAdmin,
   validarHorario,
+  validarHorarioDia,
 } from '../validacion.js';
 import { crearCitaAdmin, leerAjustes, leerHorario, registrarAvisos, resumenDeCitas } from '../servicio.js';
 import { ahoraEnSalon, esFechaValida, sumarDias } from '../slots.js';
+import {
+  guardarHorarioDeFecha,
+  llamadasPendientes,
+  marcarLlamadaAtendida,
+  mesDelPanel,
+  quitarHorarioDeFecha,
+} from '../calendario.js';
+
+const RE_MES = /^(20\d{2})-(0[1-9]|1[0-2])$/;
 
 const VENTANA_LOGIN_MS = 15 * 60 * 1000;
 const MAX_INTENTOS_LOGIN = 10;
@@ -33,7 +43,7 @@ async function buscarAdmin(db, usuario) {
   return rows[0] ?? null;
 }
 
-export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica }) {
+export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos }) {
   const router = Router();
 
   const limiteLogin = limitar
@@ -106,7 +116,7 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica }) {
     const hasta = hastaPedido > tope ? tope : hastaPedido;
     const { rows } = await db.query(
       `SELECT c.id, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.hora, c.turno, c.servicio, c.duracion_min, c.nombre,
-              c.telefono, c.email, c.canal, c.estado,
+              c.telefono, c.email, c.canal, c.estado, c.comentario,
               (SELECT v.codigo FROM vales v WHERE v.id = c.vale_id) AS vale,
               COALESCE((
                 SELECT json_agg(json_build_object('canal', n.canal, 'estado', n.estado) ORDER BY n.id)
@@ -156,7 +166,7 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica }) {
   });
 
   router.use(rutasEditor({ db }));
-  router.use(rutasValesAdmin({ db, ahora, notificador, urlPublica }));
+  router.use(rutasValesAdmin({ db, ahora, notificador, urlPublica, pagos }));
 
   router.get('/pedidos', async (_req, res) => {
     const { rows } = await db.query(
@@ -189,6 +199,41 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica }) {
       }
     });
     res.json({ ok: true, data: { horario: await leerHorario(db) } });
+  });
+
+  // Calendario: horario de cada día del mes, con sus excepciones.
+  router.get('/calendario', async (req, res) => {
+    const mes = RE_MES.exec(typeof req.query.mes === 'string' ? req.query.mes : '');
+    if (!mes) throw new ErrorValidacion('El mes no es válido.', 'mes');
+    res.json({ ok: true, data: { dias: await mesDelPanel(db, Number(mes[1]), Number(mes[2])) } });
+  });
+
+  const fechaDe = (req) => {
+    if (!esFechaValida(req.params.fecha)) throw new ErrorValidacion('La fecha no es válida.', 'fecha');
+    return req.params.fecha;
+  };
+
+  router.put('/calendario/:fecha', async (req, res) => {
+    await guardarHorarioDeFecha(db, fechaDe(req), validarHorarioDia(req.body));
+    res.json({ ok: true });
+  });
+
+  router.delete('/calendario/:fecha', async (req, res) => {
+    await quitarHorarioDeFecha(db, fechaDe(req));
+    res.json({ ok: true });
+  });
+
+  router.get('/llamadas', async (_req, res) => {
+    res.json({ ok: true, data: { llamadas: await llamadasPendientes(db) } });
+  });
+
+  router.post('/llamadas/:id/atendida', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new ErrorValidacion('Llamada no válida.');
+    if (!(await marcarLlamadaAtendida(db, id))) {
+      return res.status(404).json({ ok: false, error: 'Esa petición no existe o ya estaba atendida.' });
+    }
+    res.json({ ok: true });
   });
 
   router.get('/bloqueos', async (_req, res) => {

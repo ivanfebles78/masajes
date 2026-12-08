@@ -116,12 +116,20 @@ const enMinutos = (valor) => (typeof valor === 'string' ? aMinutos(valor) : valo
  * (`inicio`–`fin`), de modo que las citas quedan pegadas y no se desperdicia
  * tiempo entre ellas. Con `ventana` solo se devuelven los que EMPIEZAN dentro
  * de ese turno, aunque el masaje termine ya en el turno siguiente.
+ * `limpieza` son los minutos que se dejan libres después de cada masaje para
+ * preparar la sala: ni la cita siguiente ni la anterior pueden pisarlos. Al
+ * final de la jornada no hacen falta dentro del horario.
  */
-export function huecosLibres({ inicio, fin, duracion, ocupadas, fecha, ahora, antelacionMin, ventana = null }) {
+export function huecosLibres({ inicio, fin, duracion, ocupadas, fecha, ahora, antelacionMin, ventana = null, limpieza = 0 }) {
   const minutosHastaFecha = diasEntre(ahora.fecha, fecha) * LIMITES.MINUTOS_DIA - ahora.minutos;
   const huecos = [];
-  for (const tramo of tramosLibres(enMinutos(inicio), enMinutos(fin), ocupadas)) {
-    for (let t = tramo.inicio; t + duracion <= tramo.fin; t += duracion) {
+  // Cada cita ocupa también su limpieza, y cada hueco nuevo necesita la suya
+  // antes de la cita siguiente. Alargar el final de la jornada lo mismo hace
+  // que el último masaje pueda acabar justo a la hora de cierre.
+  const conLimpieza = ocupadas.map((c) => ({ inicio: c.inicio, fin: c.fin + limpieza }));
+  const paso = duracion + limpieza;
+  for (const tramo of tramosLibres(enMinutos(inicio), enMinutos(fin) + limpieza, conLimpieza)) {
+    for (let t = tramo.inicio; t + paso <= tramo.fin; t += paso) {
       const enVentana = !ventana || (t >= ventana.inicio && t < ventana.fin);
       if (enVentana && minutosHastaFecha + t >= antelacionMin) huecos.push(aHora(t));
     }

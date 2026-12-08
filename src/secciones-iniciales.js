@@ -91,6 +91,13 @@ Gracias por tu comprensión y colaboración. Esta política me permite respetar 
     antetitulo: 'Horario',
     titulo: 'Cuándo abrimos.',
   }),
+  fija('empresas', {
+    antetitulo: 'Bienestar laboral',
+    titulo: 'Pausa+Zen para empresas.',
+    texto: `Programas de bienestar laboral basados en el Shiatsu y la medicina tradicional china: sesiones en la propia empresa para reducir el estrés, aliviar tensiones y cuidar al equipo.
+
+Descarga el dosier con toda la información y escríbeme para preparar una propuesta a medida.`,
+  }),
 ]);
 
 // Traducciones de partida de las secciones de serie. Se siembran una sola vez;
@@ -210,6 +217,22 @@ Eskerrik asko zure ulermenagatik eta laguntzagatik. Politika honek nire lan-denb
     en: { antetitulo: 'For companies', titulo: 'Pausa(t)Zen corporate', texto: 'Workplace wellbeing programmes based on Shiatsu and Traditional Chinese Medicine. Write to me and we will prepare a tailored proposal.' },
     eu: { antetitulo: 'Enpresentzat', titulo: 'Pausa(t)Zen korporatiboa', texto: 'Laneko ongizate-programak, Shiatsuan eta Txinako Medikuntza Tradizionalean oinarrituak. Idatzi iezadazu eta neurrira egindako proposamena prestatuko dugu.' },
   },
+  empresas: {
+    en: {
+      antetitulo: 'Workplace wellbeing',
+      titulo: 'Pausa+Zen for companies.',
+      texto: `Workplace wellbeing programmes based on Shiatsu and Traditional Chinese Medicine: sessions at your own company to reduce stress, ease tension and look after the team.
+
+Download the brochure with all the information and write to me to prepare a tailored proposal.`,
+    },
+    eu: {
+      antetitulo: 'Laneko ongizatea',
+      titulo: 'Pausa+Zen enpresentzat.',
+      texto: `Laneko ongizate-programak, Shiatsuan eta Txinako Medikuntza Tradizionalean oinarrituak: saioak enpresan bertan, estresa murrizteko, tentsioak arintzeko eta taldea zaintzeko.
+
+Deskargatu txostena informazio guztiarekin eta idatzi iezadazu neurrira egindako proposamena prestatzeko.`,
+    },
+  },
   horario: {
     en: { antetitulo: 'Opening hours', titulo: 'When we are open.', texto: '' },
     eu: { antetitulo: 'Ordutegia', titulo: 'Noiz irekitzen dugun.', texto: '' },
@@ -227,6 +250,7 @@ export const NOMBRE_SECCION = Object.freeze({
   contacto: 'Contacto',
   corporativo: 'Recuadro para empresas',
   horario: 'Horario',
+  empresas: 'Para empresas (con el dosier)',
   libre: 'Sección propia',
 });
 

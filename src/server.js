@@ -5,11 +5,14 @@ import { conectarBD, prepararBD } from './db.js';
 import { crearNotificador } from './notificaciones.js';
 import { crearApp } from './app.js';
 import { crearPagos } from './pagos.js';
+import { enviarRecordatorios } from './calendario.js';
+import { leerAjustes, registrarAvisos } from './servicio.js';
 
 dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 
 const PUERTO_POR_DEFECTO = 4330;
 const LONGITUD_MIN_SECRETO = 32;
+const CADA_CUANTO_RECORDAR_MS = 10 * 60 * 1000;
 
 function secretoDeSesion(env, produccion) {
   if (env.SESSION_SECRET && env.SESSION_SECRET.length >= LONGITUD_MIN_SECRETO) return env.SESSION_SECRET;
@@ -59,13 +62,19 @@ async function arrancar() {
     throw new Error('Falta PUBLIC_URL (dirección pública de la web) para volver de la página de pago.');
   }
 
-  const app = crearApp({
-    db, notificador: crearNotificador({ env }), secretoSesion, produccion, saltosProxy, pagos, urlBase,
-  });
+  const notificador = crearNotificador({ env });
+  const app = crearApp({ db, notificador, secretoSesion, produccion, saltosProxy, pagos, urlBase });
+
+  // Recordatorio 24 horas antes de cada cita.
+  const recordar = () => enviarRecordatorios({ db, notificador, leerAjustes, registrarAvisos })
+    .catch((err) => console.error('[recordatorios] Fallo al enviar recordatorios:', err.message));
+  const reloj = setInterval(recordar, CADA_CUANTO_RECORDAR_MS);
+  reloj.unref();
+  recordar();
   const puerto = Number(env.PORT) || PUERTO_POR_DEFECTO;
   const servidor = app.listen(puerto, () => console.info(`[web] Escuchando en el puerto ${puerto}`));
 
-  const cerrar = () => servidor.close(() => db.cerrar().finally(() => process.exit(0)));
+  const cerrar = () => clearInterval(reloj) || servidor.close(() => db.cerrar().finally(() => process.exit(0)));
   process.on('SIGTERM', cerrar);
   process.on('SIGINT', cerrar);
 }

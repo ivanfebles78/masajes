@@ -6,6 +6,7 @@ import { IDIOMAS, NOMBRE_IDIOMA, rutaDeIdioma, traducir } from '../public/js/tex
 const leer = (nombre) => readFileSync(new URL(`./plantillas/${nombre}`, import.meta.url), 'utf8');
 const PANEL_RESERVA = leer('reserva.html');
 const DIALOGO_ELEGIR = leer('elegir.html');
+const DOSIER_EMPRESAS = '/docs/pausatzen-empresas.pdf';
 
 const NUMERALES = ['一', '二', '三', '四', '五', '六'];
 // «55 €» si el importe es redondo; «62,50 €» si lleva céntimos.
@@ -131,7 +132,30 @@ function franja(s) {
 </figure>`;
 }
 
-function reserva(s, { idioma }) {
+/** La política de reservas va plegada justo debajo del agendador. */
+function plegable(s) {
+  return `<details class="plegable" id="${ancla(s)}">
+    <summary><span>${enLinea(s.titulo)}</span></summary>
+    <div class="plegable__texto">
+      ${medio(s, 'bloque__media')}
+      ${rico(s.texto, 'h3')}
+    </div>
+  </details>`;
+}
+
+function empresas(s, { t }) {
+  return `<section class="empresas" id="${ancla(s)}" aria-labelledby="titulo-empresas">
+  <div class="empresas__texto">
+    ${antetitulo(s, 'antetitulo antetitulo--claro')}
+    <h2 id="titulo-empresas">${enLinea(s.titulo)}</h2>
+    ${rico(s.texto)}
+    <a class="boton boton--bermellon" href="${DOSIER_EMPRESAS}" download="PausatZen-empresas.pdf" type="application/pdf">${t('empresas.descargar')}</a>
+  </div>
+  ${medio(s, 'empresas__media')}
+</section>`;
+}
+
+function reserva(s, { idioma, politica }) {
   return `<section class="reserva" id="reservar" aria-labelledby="titulo-reserva">
   <div class="reserva__cabecera">
     ${antetitulo(s, 'antetitulo antetitulo--claro')}
@@ -139,6 +163,7 @@ function reserva(s, { idioma }) {
     ${rico(s.texto)}
   </div>
 ${rellenar(PANEL_RESERVA, idioma)}
+  ${politica ? plegable(politica) : ''}
 </section>`;
 }
 
@@ -177,7 +202,7 @@ function horario(s, { ajustes }) {
 </section>`;
 }
 
-const PLANTILLAS = { portada, masajes, libre, franja, reserva, contacto, horario };
+const PLANTILLAS = { portada, masajes, libre, franja, reserva, contacto, horario, empresas };
 
 /** Nombre del salón. «PausatZen» se compone como logotipo: la «t» se dibuja como un «+». */
 export function logotipo(nombre) {
@@ -190,7 +215,6 @@ function navegacion(visibles, t) {
   const hay = (clave) => visibles.some((s) => s.clave === clave);
   return [
     hay('masajes') ? `<a href="#masajes">${t('nav.masajes')}</a>` : '',
-    hay('politica') ? `<a href="#politica">${t('nav.reservas')}</a>` : '',
     hay('horario') ? `<a href="#horario">${t('nav.horario')}</a>` : '',
   ].join('\n      ');
 }
@@ -227,10 +251,12 @@ function selectorDeIdioma(idioma, t) {
 export function renderPagina({ ajustes, secciones, productos, idioma = 'es', urlBase = '' }) {
   const t = (clave, variables) => esc(traducir(idioma, clave, variables));
   const visibles = secciones.filter((s) => s.visible);
-  const principales = visibles.filter((s) => s.dentro_de === null);
+  // La política de reservas no es una sección aparte: se pliega bajo el agendador.
+  const politica = visibles.find((s) => s.clave === 'politica' && s.dentro_de === null) ?? null;
+  const principales = visibles.filter((s) => s.dentro_de === null && s !== politica);
   const cuerpo = principales.map((s) => {
     const hijas = visibles.filter((h) => h.dentro_de === s.clave && s.clave !== null);
-    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t });
+    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t, politica });
   }).join('\n\n');
 
   const principal = principales.find((s) => s.tipo === 'portada');

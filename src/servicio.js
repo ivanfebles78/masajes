@@ -4,12 +4,12 @@ import {
   aHora,
   aMinutos,
   ahoraEnSalon,
-  diaSemanaISO,
   diasEntre,
   huecosLibres,
   jornadaContinua,
 } from './slots.js';
 import { valeParaCita } from './vales.js';
+import { tramosDelDia } from './calendario.js';
 
 const COD_DUPLICADO = '23505';
 
@@ -48,6 +48,7 @@ export async function leerAjustes(db) {
     email_contacto: crudos.email_contacto,
     antelacion_horas: Number(crudos.antelacion_horas),
     max_dias: Number(crudos.max_dias),
+    limpieza_min: Number(crudos.limpieza_min),
   };
 }
 
@@ -77,10 +78,10 @@ async function citasDelDia(db, fecha) {
 }
 
 /**
- * Huecos libres de un día y turno concretos. Nunca devuelve la ocupación de
- * otros turnos: el cliente solo ve lo que ha pedido.
+ * Huecos libres de un día. Sin `turno` devuelve los de toda la jornada; con
+ * él, solo los que empiezan dentro de ese turno.
  */
-export async function disponibilidad(db, { fecha, turno, duracion }, instante = new Date()) {
+export async function disponibilidad(db, { fecha, turno = null, duracion }, instante = new Date()) {
   const ajustes = await leerAjustes(db);
   const ahora = ahoraEnSalon(instante);
   const distancia = diasEntre(ahora.fecha, fecha);
@@ -88,31 +89,34 @@ export async function disponibilidad(db, { fecha, turno, duracion }, instante = 
     return { abierto: false, motivo: 'fuera_de_rango', huecos: [] };
   }
 
-  const { rows } = await db.query(
-    'SELECT turno, inicio, fin, activo FROM horario WHERE dia_semana = $1',
-    [diaSemanaISO(fecha)],
-  );
+  const { tramos } = await tramosDelDia(db, fecha);
   const bloqueados = await turnosBloqueados(db, fecha);
-  const abiertos = rows
+  const abiertos = tramos
     .filter((r) => r.activo && !bloqueados.has(r.turno))
     .map((r) => ({ turno: r.turno, inicio: aMinutos(r.inicio), fin: aMinutos(r.fin) }));
-  const propio = abiertos.find((t) => t.turno === turno);
-  if (!propio) return { abierto: false, motivo: 'cerrado', huecos: [] };
+  const pedidos = turno ? abiertos.filter((t) => t.turno === turno) : abiertos;
+  if (pedidos.length === 0) return { abierto: false, motivo: 'cerrado', huecos: [] };
 
-  // Los huecos se calculan sobre toda la jornada continua (p. ej. 9:00–19:00)
-  // y se muestran solo los que empiezan dentro del turno pedido.
-  const jornada = jornadaContinua(abiertos, turno);
-  const huecos = huecosLibres({
+  // Los huecos se calculan sobre cada jornada continua (p. ej. 9:00–19:00):
+  // los turnos seguidos cuentan como un solo bloque.
+  const ocupadas = await citasDelDia(db, fecha);
+  const jornadas = new Map();
+  for (const tramo of pedidos) {
+    const jornada = jornadaContinua(abiertos, tramo.turno);
+    jornadas.set(jornada.inicio, { ...jornada, ventana: turno ? tramo : null });
+  }
+  const huecos = [...jornadas.values()].flatMap((jornada) => huecosLibres({
     inicio: jornada.inicio,
     fin: jornada.fin,
     duracion,
-    ocupadas: await citasDelDia(db, fecha),
+    ocupadas,
     fecha,
     ahora,
     antelacionMin: ajustes.antelacion_horas * 60,
-    ventana: propio,
-  });
-  return { abierto: true, motivo: null, huecos };
+    ventana: jornada.ventana,
+    limpieza: ajustes.limpieza_min,
+  }));
+  return { abierto: true, motivo: null, huecos: [...new Set(huecos)].sort() };
 }
 
 export async function crearCita(db, datos, instante = new Date()) {
@@ -121,19 +125,20 @@ export async function crearCita(db, datos, instante = new Date()) {
       // Serializa las reservas del mismo día: sin esto, dos masajes de distinta
       // duración podrían solaparse si se piden a la vez.
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [datos.fecha]);
-      const { huecos } = await disponibilidad(tx, datos, instante);
+      const { huecos } = await disponibilidad(tx, { fecha: datos.fecha, duracion: datos.duracion }, instante);
       if (!huecos.includes(datos.hora)) throw new ErrorHuecoOcupado();
-      // Freno al acaparamiento de huecos y al envío de correos a terceros.
+      // Freno al acaparamiento de huecos y al envío de avisos a terceros.
       const activas = await citasActivasDeContacto(tx, datos, ahoraEnSalon(instante).fecha);
       if (activas >= LIMITES.CITAS_ACTIVAS_POR_CONTACTO) throw new ErrorDemasiadasCitas();
       const valeId = datos.vale ? await valeParaCita(tx, datos.vale, datos) : null;
+      const turno = await turnoDeHora(tx, datos.fecha, datos.hora);
       const { rows } = await tx.query(
-        `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal, vale_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-        [datos.fecha, datos.hora, datos.turno, datos.servicio, datos.duracion,
-          datos.nombre, datos.telefono, datos.email, datos.canal, valeId],
+        `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal, vale_id, comentario)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+        [datos.fecha, datos.hora, turno, datos.servicio, datos.duracion,
+          datos.nombre, datos.telefono, datos.email, datos.canal, valeId, datos.comentario ?? ''],
       );
-      return { id: rows[0].id, ...datos };
+      return { ...datos, id: rows[0].id, turno };
     });
   } catch (err) {
     if (err.code === COD_DUPLICADO) throw new ErrorHuecoOcupado();
@@ -149,12 +154,9 @@ export class ErrorSolape extends Error {
   }
 }
 
-/** Turno al que pertenece una hora, según el horario de ese día de la semana. */
+/** Turno al que pertenece una hora, según el horario que rige ese día. */
 async function turnoDeHora(db, fecha, hora) {
-  const { rows } = await db.query(
-    'SELECT turno, inicio, fin FROM horario WHERE dia_semana = $1 ORDER BY inicio',
-    [diaSemanaISO(fecha)],
-  );
+  const { tramos: rows } = await tramosDelDia(db, fecha);
   const minutos = aMinutos(hora);
   const dentro = rows.find((r) => minutos >= aMinutos(r.inicio) && minutos < aMinutos(r.fin));
   if (dentro) return dentro.turno;
@@ -176,10 +178,10 @@ export async function crearCitaAdmin(db, datos) {
     if (otra) throw new ErrorSolape(otra);
     const turno = await turnoDeHora(tx, datos.fecha, datos.hora);
     const { rows } = await tx.query(
-      `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal, comentario)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
       [datos.fecha, datos.hora, turno, datos.servicio, datos.duracion,
-        datos.nombre, datos.telefono, datos.email, datos.canal],
+        datos.nombre, datos.telefono, datos.email, datos.canal, datos.comentario ?? ''],
     );
     return { ...datos, id: rows[0].id, turno };
   });

@@ -18,35 +18,48 @@ administración. Node 20+ · Express 5 · PostgreSQL · sin paso de compilación
 - **Regalar o reservar**: el botón «Elegir» de cada tarifa ofrece regalarlo (se
   crea un vale regalo) o ir al agendador. Los bonos se regalan o se compran
   para uno mismo.
-- **Vales regalo**: nacen pendientes de pago; cuando el administrador marca el
-  pago en `/admin/` → Vales, el comprador puede descargar el vale (imagen con
-  el nombre de quien lo disfruta) y su código sirve, de forma opcional, al
-  reservar. Un bono admite tantas reservas como sesiones. Validez: 6 meses
-  (`MESES_VALIDEZ` en `src/vales.js`). El cobro por Bizum está pendiente de decidir.
-- **Reserva en 5 pasos**: masaje → día → turno (mañana/tarde) → hora → datos.
-  El cliente nunca ve la ocupación de un día entero: solo los huecos del turno
-  que pide. Si no quedan, se le ofrece el otro turno u otro día.
-- **Datos del cliente**: nombre y teléfono y/o correo. Sin pago por adelantado.
-- **Avisos al confirmar**: correo real por Resend; WhatsApp o SMS (lo elige el
-  cliente) de momento **simulados**: se escriben en el log y quedan registrados.
-- **Panel `/admin/`**: citas por día (con cancelación), horario semanal por
-  turnos, días cerrados, datos del salón y cambio de contraseña.
+- **Vales regalo y Bizum**: el vale nace pendiente de pago. Con Stripe
+  configurado se paga al momento por **Bizum** (Stripe Checkout) y, en cuanto
+  Stripe confirma el cobro, el comprador puede descargar el vale y recibe un
+  aviso con el enlace (al correo y/o al teléfono que dejó). Sin Stripe, o para
+  pagos en mano, el administrador marca el pago en `/admin/` → Vales. El código
+  sirve, de forma opcional, al reservar; un bono admite tantas reservas como
+  sesiones.
+- **Caducidad** (`src/vales.js`): bonos de shiatsu, 3 meses desde la primera
+  sesión reservada; bonos de camilla, 3 meses desde el pago; sesiones sueltas,
+  6 meses.
+- **Reserva en 4 pasos**: masaje → día → hora → datos. Al elegir un día se ven
+  todas las horas libres de ese día. Debajo, la **política de reservas** va en
+  un desplegable.
+- **Datos del cliente**: nombre, teléfono y un comentario opcional. Sin pago
+  por adelantado. Quien tenga dudas puede pedir **que le llamen**: la petición
+  aparece en `/admin/` → Citas.
+- **Avisos**: confirmación por WhatsApp y **recordatorio 24 horas antes**. De
+  momento el WhatsApp está **simulado** (se escribe en el log y queda
+  registrado) hasta contratar un proveedor; el correo sale por Resend.
+- **Para empresas**: sección al final de la web con el dosier descargable
+  (`public/docs/pausatzen-empresas.pdf`).
+- **Panel `/admin/`**: citas por día (con cancelación y comentarios), llamadas
+  pendientes, vales, editor web, precios, horario semanal, **calendario del
+  mes** para dar a un día concreto un horario propio o cerrarlo, días cerrados,
+  datos del salón y cambio de contraseña.
 
 ### Cómo se calculan los huecos
 
-Dentro de cada turno, los huecos se encadenan desde el inicio de cada tramo
-libre según la duración pedida. Con el turno de mañana vacío (9:00–13:30):
+El administrador define tres tramos (mañana, mediodía y tarde) para cada día de
+la semana, y puede cambiarlos para una fecha concreta desde el calendario. Los
+tramos seguidos forman una jornada continua (p. ej. 9:00–19:00).
 
-- 90 min → 9:00, 10:30, 12:00
-- 60 min → 9:00, 10:00, 11:00, 12:00
+Después de cada masaje se reservan **30 minutos de limpieza** de la sala
+(ajuste «Limpieza de la sala» en `/admin/` → Ajustes). Los huecos se encadenan
+desde el inicio de cada tramo libre con paso «duración + limpieza»:
 
-Hay tres turnos (mañana, mediodía y tarde) cuyo rango define el administrador
-para cada día. Los turnos seguidos forman una jornada continua: los huecos se
-encadenan a lo largo de toda ella y cada turno muestra los que empiezan dentro
-de su rango, aunque el masaje termine en el turno siguiente.
+- Shiatsu de 75 min, día vacío de 9:00 a 19:00 → 9:00, 10:45, 12:30, 14:15,
+  16:00 y 17:45.
+- Con una cita de 90 min a las 9:00, lo siguiente empieza a las 11:00.
+- Con una cita a las 10:30, antes solo cabe un masaje de 60 min a las 9:00.
 
-Si ya hay una cita de 60 min a las 9:00, lo siguiente empieza a las 10:00, de
-modo que las citas quedan pegadas y no se pierde tiempo entre ellas.
+El último masaje puede terminar justo a la hora de cierre.
 
 ## Desarrollo local
 
@@ -82,18 +95,20 @@ pierden al reiniciar. Para conservarlos, define `PGLITE_DIR=./pgdata` o apunta
 El esquema se crea solo al arrancar. Sin `RESEND_API_KEY`/`MAIL_FROM` los
 correos **no se envían** (quedan como «simulado» en el panel).
 
-### Activar el pago con Stripe
+### Activar el pago por Bizum (Stripe)
 
-1. En Stripe, copia la clave secreta (Desarrolladores → Claves de API) y ponla
-   en `STRIPE_SECRET_KEY`. Empieza con la de **modo de prueba**.
+1. En Stripe, activa **Bizum** como método de pago (Configuración → Métodos de
+   pago) y copia la clave secreta (Desarrolladores → Claves de API) en
+   `STRIPE_SECRET_KEY`. Empieza con la de **modo de prueba**.
 2. Crea un webhook (Desarrolladores → Webhooks) hacia
    `https://TU-DOMINIO/api/stripe/webhook` con los eventos
    `checkout.session.completed`, `checkout.session.async_payment_succeeded` y
    `checkout.session.expired`; copia su secreto en `STRIPE_WEBHOOK_SECRET`.
-3. Prueba una compra con la tarjeta de prueba `4242 4242 4242 4242`.
+3. `STRIPE_METODOS_VALE` (opcional) cambia los métodos admitidos; por defecto
+   `bizum`. Para aceptar también tarjeta: `bizum,card`.
 
-Sin `STRIPE_SECRET_KEY` la tienda muestra los precios y el carrito, pero el
-botón de pagar queda desactivado.
+Sin `STRIPE_SECRET_KEY` los vales siguen funcionando con confirmación manual
+del pago desde el panel.
 
 ## Administración
 
@@ -107,7 +122,5 @@ cambiarla cierra el resto de sesiones abiertas.
 - Proveedor real de WhatsApp/SMS (el punto de enganche es
   `enviarMensajeMovil` en `src/notificaciones.js`).
 - Aviso al cliente cuando el administrador cancela una cita.
-- Los pagos online no están enlazados con las citas ni se descuentan sesiones
-  de los bonos: el administrador lo comprueba en la pestaña Pedidos.
 - Textos legales (privacidad/RGPD) y datos reales del salón (nombre, dirección
   y teléfono se editan en Ajustes).

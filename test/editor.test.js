@@ -166,15 +166,121 @@ test('se puede añadir una sección en una posición, moverla, ocultarla y borra
   assert.ok(principales.some((s) => s.clave === 'masajes'));
 });
 
-test('ocultar una sección de serie la quita de la web y del menú', async () => {
+/** Trozo de la web que ocupa una sección: desde su marca hasta la siguiente sección principal. */
+const trozo = (html, desde, hasta) => html.slice(html.indexOf(desde), html.indexOf(hasta));
+
+test('la política de reservas va plegada dentro de la sección de reserva, sin enlace en el menú', async () => {
+  const html = await web();
+  const reserva = trozo(html, '<section class="reserva" id="reservar"', 'id="contacto"');
+  assert.ok(reserva.includes('<details class="plegable" id="politica">'));
+  assert.match(reserva, /<summary><span>Política de reservas\.<\/span><\/summary>/);
+  // Va después del formulario, y ya no existe como sección aparte.
+  assert.ok(reserva.indexOf('id="politica"') > reserva.indexOf('id="form-datos"'));
+  assert.equal(html.match(/id="politica"/g).length, 1);
+  assert.ok(!html.includes('<section class="bloque" id="politica"'));
+  // El menú superior solo lleva a los masajes y al horario (más el botón de reservar).
+  const menu = trozo(html, '<nav aria-label=', '</nav>');
+  assert.ok(!menu.includes('href="#politica"'));
+  assert.ok(!html.includes('href="#politica"'));
+  assert.ok(menu.includes('<a href="#masajes">') && menu.includes('<a href="#horario">') && menu.includes('href="#reservar"'));
+});
+
+test('ocultar la política de reservas la quita de la web sin tocar el agendador', async () => {
   const politica = await porClave('politica');
   await pedir(`/api/admin/secciones/${politica.id}`, { metodo: 'PUT', cuerpo: { ...campos(politica), visible: false } });
   let html = await web();
   assert.ok(!html.includes('id="politica"'));
-  assert.ok(!html.includes('<a href="#politica">Reservas</a>'));
+  assert.ok(!html.includes('class="plegable"'));
+  assert.ok(html.includes('id="reservar"') && html.includes('id="form-datos"'));
   await pedir(`/api/admin/secciones/${politica.id}`, { metodo: 'PUT', cuerpo: { ...campos(politica), visible: true } });
   html = await web();
-  assert.ok(html.includes('<a href="#politica">Reservas</a>'));
+  assert.ok(html.includes('<details class="plegable" id="politica">'));
+});
+
+test('ocultar una sección de serie la quita de la web y del menú', async () => {
+  const horario = await porClave('horario');
+  await pedir(`/api/admin/secciones/${horario.id}`, { metodo: 'PUT', cuerpo: { ...campos(horario), visible: false } });
+  let html = await web();
+  assert.ok(!html.includes('id="horario"'));
+  assert.ok(!html.includes('<a href="#horario">'));
+  assert.ok(html.includes('<a href="#masajes">'));
+  await pedir(`/api/admin/secciones/${horario.id}`, { metodo: 'PUT', cuerpo: { ...campos(horario), visible: true } });
+  html = await web();
+  assert.ok(html.includes('id="horario"') && html.includes('<a href="#horario">'));
+});
+
+test('la sección para empresas ofrece el dosier en PDF y el recuadro corporativo queda oculto', async () => {
+  const html = await web();
+  assert.ok(html.includes('<section class="empresas" id="empresas" aria-labelledby="titulo-empresas">'));
+  const empresas = html.slice(html.indexOf('id="empresas"'), html.indexOf('</main>'));
+  assert.match(empresas, /<a class="boton boton--bermellon" href="\/docs\/pausatzen-empresas\.pdf" download="PausatZen-empresas\.pdf" type="application\/pdf">Descargar el dosier \(PDF\)<\/a>/);
+  // Va al final de la web, después del horario.
+  assert.ok(html.indexOf('id="empresas"') > html.indexOf('id="horario"'));
+  assert.ok(!html.includes('id="corporativo"'));
+  assert.ok(!html.includes('contacto__corporativo'));
+  const lista = await secciones();
+  assert.equal(lista.find((s) => s.clave === 'corporativo').visible, false);
+  const seccion = lista.find((s) => s.clave === 'empresas');
+  assert.deepEqual([seccion.visible, seccion.dentro_de], [true, null]);
+  // No se puede borrar, pero sí ocultar.
+  assert.equal((await pedir(`/api/admin/secciones/${seccion.id}`, { metodo: 'DELETE' })).status, 400);
+  await pedir(`/api/admin/secciones/${seccion.id}`, { metodo: 'PUT', cuerpo: { ...campos(seccion), visible: false } });
+  assert.ok(!(await web()).includes('id="empresas"'));
+  await pedir(`/api/admin/secciones/${seccion.id}`, { metodo: 'PUT', cuerpo: { ...campos(seccion), visible: true } });
+  assert.ok((await web()).includes('id="empresas"'));
+
+  const pdf = await pedir('/docs/pausatzen-empresas.pdf', { sesion: false });
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.cabeceras.get('content-type'), /^application\/pdf/);
+  assert.equal(pdf.json.subarray(0, 5).toString('latin1'), '%PDF-');
+});
+
+test('el formulario de reserva pide solo nombre y teléfono, con comentario y «que me llamen»', async () => {
+  const html = await web();
+  const formulario = trozo(html, '<form id="form-datos"', '</form>');
+  assert.match(formulario, /<input id="nombre" name="nombre"[^>]* required>/);
+  assert.match(formulario, /<input id="telefono" name="telefono" type="tel"[^>]* required>/);
+  assert.match(formulario, /<textarea id="comentario" name="comentario"[^>]* maxlength="500"><\/textarea>/);
+  assert.ok(formulario.includes('id="vale"') && formulario.includes('id="web"'));
+  // Ya no hay correo ni se elige entre WhatsApp y SMS; tampoco franjas del día.
+  assert.ok(!html.includes('id="email"') && !/name="email"/.test(formulario));
+  assert.ok(!/name="canal"/.test(html) && !/type="radio"/.test(formulario));
+  assert.ok(!html.includes('id="paso-turno"') && !/name="turno"/.test(html));
+
+  assert.ok(html.includes('<details class="llamada" id="llamada">'));
+  const llamada = trozo(html, '<form id="form-llamada"', 'id="llamada-enviar"');
+  assert.match(llamada, /<input id="llamada-nombre" name="nombre"[^>]* required>/);
+  assert.match(llamada, /<input id="llamada-telefono" name="telefono" type="tel"[^>]* required>/);
+  assert.match(llamada, /<input id="llamada-comentario" name="comentario"[^>]* maxlength="200">/);
+  assert.ok(llamada.includes('id="llamada-web"'));
+  // Las dos cosas viven dentro de la sección de reserva.
+  const reserva = trozo(html, 'id="reservar"', 'id="contacto"');
+  assert.ok(reserva.includes('id="form-datos"') && reserva.includes('id="llamada"'));
+  // En los otros idiomas, igual.
+  for (const idioma of ['/en', '/eu']) {
+    const otra = (await pedir(idioma, { sesion: false })).json.toString('utf8');
+    assert.ok(otra.includes('<textarea id="comentario"') && otra.includes('<details class="llamada" id="llamada">'), idioma);
+    assert.ok(otra.includes('<details class="plegable" id="politica">') && otra.includes('/docs/pausatzen-empresas.pdf'), idioma);
+    assert.ok(!otra.includes('href="#politica"') && !otra.includes('id="email"'), idioma);
+  }
+});
+
+test('los cuatro bonos muestran su nota de caducidad junto a la tarifa', async () => {
+  const html = await web();
+  const nota = (producto) => new RegExp(`<small>([^<]*)</small></div>\\s*<span class="tarifa__precio">[^<]*</span>\\s*<button[^>]*data-producto="${producto}"`).exec(html)?.[1];
+  assert.equal(nota('shiatsu-bono-3'), 'Caduca a los 3 meses de la primera sesión');
+  assert.equal(nota('shiatsu-bono-5'), 'Caduca a los 3 meses de la primera sesión');
+  assert.equal(nota('camilla-bono-3'), 'Caduca a los 3 meses');
+  assert.equal(nota('camilla-bono-5'), 'Caduca a los 3 meses');
+  // Las sesiones sueltas no llevan nota.
+  assert.equal(html.match(/<li class="tarifa">/g).length, 7);
+  assert.equal(html.match(/<div class="tarifa__texto"><span class="tarifa__nombre">[^<]*<\/span><small>/g).length, 4);
+  const { productos } = (await pedir('/api/info', { sesion: false })).json.data;
+  assert.deepEqual(productos.filter((p) => p.nota).map((p) => p.id),
+    ['shiatsu-bono-3', 'shiatsu-bono-5', 'camilla-bono-3', 'camilla-bono-5']);
+  const en = (await pedir('/en', { sesion: false })).json.toString('utf8');
+  assert.equal(en.match(/<small>Expires 3 months after the first session<\/small>/g).length, 2);
+  assert.equal(en.match(/<small>Expires after 3 months<\/small>/g).length, 2);
 });
 
 test('valida título, longitud del contenido y tipo de medio', async () => {

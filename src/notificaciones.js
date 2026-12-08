@@ -27,6 +27,16 @@ function textoConfirmacion(cita, ajustes) {
   return lineas.join('\n');
 }
 
+function textoRecordatorio(cita, ajustes) {
+  const lineas = [
+    `Hola ${cita.nombre}, te recordamos tu cita en ${ajustes.nombre_salon}:`,
+    `${nombreServicio(cita)} · ${fechaLarga(cita.fecha)} a las ${cita.hora} (${cita.duracion} min).`,
+  ];
+  if (ajustes.direccion) lineas.push(ajustes.direccion);
+  if (ajustes.telefono_salon) lineas.push(`Si no puedes venir, avísanos cuanto antes al ${ajustes.telefono_salon}.`);
+  return lineas.join('\n');
+}
+
 function htmlConfirmacion(cita, ajustes) {
   const e = escaparHtml;
   const contacto = ajustes.telefono_salon
@@ -115,11 +125,11 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     }
   }
 
-  function enviarMensajeMovil(cita, ajustes) {
-    // Cuando haya proveedor, aquí se envía textoConfirmacion(cita, ajustes).
-    const caracteres = textoConfirmacion(cita, ajustes).length;
-    log.info(`[avisos] ${cita.canal.toUpperCase()} SIMULADO para la cita ${cita.id} (${caracteres} caracteres)`);
-    return { canal: cita.canal, destino: cita.telefono, estado: 'simulado', detalle: 'Proveedor pendiente' };
+  /** WhatsApp o SMS. Cuando haya proveedor, aquí se envía `mensaje` a `telefono`. */
+  function enviarMensajeMovil({ canal, telefono, mensaje, ref }) {
+    const via = canal ?? 'whatsapp';
+    log.info(`[avisos] ${via.toUpperCase()} SIMULADO: ${ref} (${mensaje.length} caracteres)`);
+    return { canal: via, destino: telefono, estado: 'simulado', detalle: 'Proveedor pendiente' };
   }
 
   /** Envía los avisos que correspondan según los datos que dejó el cliente. */
@@ -134,7 +144,31 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
         ref: `cita ${cita.id}`,
       }));
     }
-    if (cita.telefono && cita.canal) avisos.push(enviarMensajeMovil(cita, ajustes));
+    if (cita.telefono && cita.canal) {
+      avisos.push(enviarMensajeMovil({
+        canal: cita.canal, telefono: cita.telefono, mensaje: textoConfirmacion(cita, ajustes), ref: `cita ${cita.id}`,
+      }));
+    }
+    return avisos;
+  }
+
+  /** Recordatorio el día antes de la cita, por los mismos medios que la confirmación. */
+  async function enviarRecordatorio(cita, ajustes) {
+    const mensaje = textoRecordatorio(cita, ajustes);
+    const avisos = [];
+    if (cita.telefono) {
+      avisos.push(enviarMensajeMovil({ canal: cita.canal, telefono: cita.telefono, mensaje, ref: `recordatorio de la cita ${cita.id}` }));
+    }
+    if (cita.email) {
+      const e = escaparHtml;
+      avisos.push(await mandarCorreo({
+        destino: cita.email,
+        asunto: `Recordatorio · ${fechaLarga(cita.fecha)} a las ${cita.hora}`,
+        html: `<!doctype html><html lang="es"><body style="font-family:Georgia,serif;color:#1c1a17">${mensaje.split('\n').map((l) => `<p>${e(l)}</p>`).join('')}</body></html>`,
+        texto: mensaje,
+        ref: `recordatorio de la cita ${cita.id}`,
+      }));
+    }
     return avisos;
   }
 
@@ -150,11 +184,14 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
   }
 
   /** Aviso al comprador de que su vale ya tiene el pago confirmado y se puede descargar. */
-  function enviarVale(vale, ajustes, urlBase) {
+  async function enviarVale(vale, ajustes, urlBase) {
     const enlace = `${urlBase}/vale?t=${vale.token}`;
+    const validez = vale.valido_hasta
+      ? `Válido hasta el ${vale.valido_hasta.split('-').reverse().join('/')}.`
+      : 'Caduca a los 3 meses de la primera sesión.';
     const texto = [
       `Hola ${vale.comprador_nombre}, hemos confirmado el pago de tu vale en ${ajustes.nombre_salon}.`,
-      `Código: ${vale.codigo}. Válido hasta el ${vale.valido_hasta.split('-').reverse().join('/')}.`,
+      `Código: ${vale.codigo}. ${validez}`,
       `Descárgalo aquí: ${enlace}`,
       'Para reservar, basta con escribir el código al pedir la cita en la web.',
     ].join('\n');
@@ -167,14 +204,23 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
   <p style="margin:0 0 16px;font-size:16px"><a href="${e(enlace)}" style="color:#c8371f">Descargar el vale</a></p>
   <p style="margin:0;font-size:15px;color:#6b645a">Para reservar, basta con escribir el código al pedir la cita en la web.</p>
 </div></body></html>`;
-    return mandarCorreo({
-      destino: vale.comprador_email,
-      asunto: `Tu vale ${vale.codigo} está listo`,
-      html,
-      texto,
-      ref: `vale ${vale.id}`,
-    });
+    // Se avisa por todos los medios que dejó el comprador: teléfono, correo o ambos.
+    const avisos = [];
+    if (vale.comprador_telefono) {
+      avisos.push(enviarMensajeMovil({ telefono: vale.comprador_telefono, mensaje: texto, ref: `vale ${vale.id}` }));
+    }
+    if (vale.comprador_email) {
+      avisos.push(await mandarCorreo({
+        destino: vale.comprador_email,
+        asunto: `Tu vale ${vale.codigo} está listo`,
+        html,
+        texto,
+        ref: `vale ${vale.id}`,
+      }));
+    }
+    const fallo = avisos.find((a) => a.estado === 'error');
+    return fallo ?? avisos[0] ?? { canal: 'ninguno', destino: '', estado: 'simulado', detalle: 'Sin datos de contacto' };
   }
 
-  return { enviarConfirmacion, enviarPedido, enviarVale };
+  return { enviarConfirmacion, enviarRecordatorio, enviarPedido, enviarVale };
 }

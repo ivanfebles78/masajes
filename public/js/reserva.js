@@ -1,21 +1,19 @@
-// Flujo de reserva: masaje → día → turno → hora → datos.
-// El cliente nunca ve la ocupación de un día entero: solo los huecos del
-// turno que ha pedido.
+// Flujo de reserva: masaje → día → hora → datos. Al elegir un día se muestran
+// todos los huecos libres de ese día.
 import { infoLista } from './info.js';
 import { api, el, euros, diaSemana, fechaISO, mayuscula, t, idioma } from './comun.js';
 import { fechaLargaEn, lista, mesEn } from './textos.js';
 
 const $ = (id) => document.getElementById(id);
 const PASOS_POSTERIORES = {
-  masaje: ['paso-dia', 'paso-turno', 'paso-hora', 'paso-datos'],
-  dia: ['paso-turno', 'paso-hora', 'paso-datos'],
-  turno: ['paso-hora', 'paso-datos'],
+  masaje: ['paso-dia', 'paso-hora', 'paso-datos'],
+  dia: ['paso-hora', 'paso-datos'],
   hora: ['paso-datos'],
 };
 const fechaLarga = (fecha) => fechaLargaEn(idioma, fecha);
 
 let info = null;
-let estado = { servicio: null, duracion: null, fecha: null, turno: null, hora: null };
+let estado = { servicio: null, duracion: null, fecha: null, hora: null };
 let mesVisible = null; // { anio, mes }
 
 function cambiar(cambios) {
@@ -39,12 +37,12 @@ function avisar(id, mensaje) {
   caja.hidden = !mensaje;
 }
 
-function tramoDe(fecha, turno) {
-  return info.horario.find((h) => h.dia === diaSemana(fecha) && h.turno === turno && h.activo) ?? null;
-}
-
+/** ¿Se puede reservar ese día? Manda el horario propio del día, si lo tiene; si no, el semanal. */
 function diaAbierto(fecha) {
-  return fecha >= info.hoy && fecha <= info.ultimoDia && info.turnos.some((turno) => tramoDe(fecha, turno));
+  if (fecha < info.hoy || fecha > info.ultimoDia) return false;
+  const especial = info.diasEspeciales[fecha];
+  if (especial !== undefined) return especial;
+  return info.horario.some((h) => h.dia === diaSemana(fecha) && h.activo);
 }
 
 /* ---------- Paso 1: masaje ---------- */
@@ -55,14 +53,14 @@ function precioDe(servicio, duracion) {
 }
 
 function elegirServicio(servicio, duracion) {
-  cambiar({ servicio, duracion, turno: null, hora: null });
+  cambiar({ servicio, duracion, hora: null });
   pintarServicios();
   ocultarDesde('dia');
   pintarCalendario();
   mostrarPaso('paso-dia');
   if (estado.fecha) {
-    pintarTurnos();
-    mostrarPaso('paso-turno');
+    mostrarPaso('paso-hora');
+    cargarHuecos();
   }
 }
 
@@ -125,49 +123,21 @@ function moverMes(paso) {
   pintarCalendario();
 }
 
-function elegirDia(fecha) {
-  cambiar({ fecha, turno: null, hora: null });
+async function elegirDia(fecha) {
+  cambiar({ fecha, hora: null });
   pintarCalendario();
-  ocultarDesde('turno');
-  pintarTurnos();
-  mostrarPaso('paso-turno');
-}
-
-/* ---------- Paso 3: turno ---------- */
-/** «hasta las 13:30» para el primer turno abierto del día; «13:30 – 16:30» para el resto. */
-function rangoDeTurno(fecha, turno) {
-  const tramo = tramoDe(fecha, turno);
-  if (!tramo) return t('turno.cerrado');
-  const esPrimero = info.turnos.find((otro) => tramoDe(fecha, otro)) === turno;
-  return esPrimero ? t('turno.hasta', { hora: tramo.fin }) : `${tramo.inicio} – ${tramo.fin}`;
-}
-
-function pintarTurnos() {
-  const nodos = info.turnos.map((turno) => el('button', {
-    type: 'button', class: 'opcion', disabled: !tramoDe(estado.fecha, turno),
-    'aria-pressed': String(estado.turno === turno),
-    onclick: () => elegirTurno(turno),
-  }, el('strong', { text: t(`turno.${turno}`) }), el('small', { text: rangoDeTurno(estado.fecha, turno) })));
-  $('lista-turnos').replaceChildren(...nodos);
-}
-
-async function elegirTurno(turno) {
-  cambiar({ turno, hora: null });
-  pintarTurnos();
   ocultarDesde('hora');
   mostrarPaso('paso-hora');
   await cargarHuecos();
 }
 
-/* ---------- Paso 4: hora ---------- */
-const clavePedido = () => `${estado.fecha}|${estado.turno}|${estado.servicio}|${estado.duracion}`;
+/* ---------- Paso 3: hora ---------- */
+const clavePedido = () => `${estado.fecha}|${estado.servicio}|${estado.duracion}`;
 
 async function cargarHuecos() {
   const zona = $('zona-huecos');
   zona.replaceChildren(el('p', { class: 'cargando', text: t('huecos.buscando') }));
-  const consulta = new URLSearchParams({
-    fecha: estado.fecha, turno: estado.turno, servicio: estado.servicio, duracion: estado.duracion,
-  });
+  const consulta = new URLSearchParams({ fecha: estado.fecha, servicio: estado.servicio, duracion: estado.duracion });
   const pedido = clavePedido();
   try {
     const datos = await api(`/api/disponibilidad?${consulta}`);
@@ -188,23 +158,14 @@ function listaHuecos(huecos) {
 }
 
 function sinHuecos() {
-  const acciones = info.turnos
-    .filter((turno) => turno !== estado.turno && tramoDe(estado.fecha, turno))
-    .map((turno) => el('button', {
-      type: 'button', class: 'boton boton--tinta',
-      onclick: () => elegirTurno(turno),
-      text: t('huecos.probar', { turno: t(`en.${turno}`) }),
-    }));
-  acciones.push(el('button', {
-    type: 'button', class: 'boton boton--linea', onclick: volverAlDia, text: t('huecos.otroDia'),
-  }));
   return el('div', { class: 'sin-huecos' },
-    el('p', { text: t('huecos.ninguno', { fecha: fechaLarga(estado.fecha), turno: t(`en.${estado.turno}`) }) }),
-    el('div', { class: 'sin-huecos__acciones' }, acciones));
+    el('p', { text: t('huecos.ningunoDia', { fecha: fechaLarga(estado.fecha) }) }),
+    el('div', { class: 'sin-huecos__acciones' },
+      el('button', { type: 'button', class: 'boton boton--tinta', onclick: volverAlDia, text: t('huecos.otroDia') })));
 }
 
 function volverAlDia() {
-  cambiar({ fecha: null, turno: null, hora: null });
+  cambiar({ fecha: null, hora: null });
   ocultarDesde('dia');
   pintarCalendario();
   $('paso-dia').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -220,9 +181,9 @@ function elegirHora(hora, huecos) {
   mostrarPaso('paso-datos');
 }
 
-/* ---------- Paso 5: datos ---------- */
+/* ---------- Paso 4: datos ---------- */
 function marcarInvalido(campo) {
-  for (const id of ['nombre', 'telefono', 'email', 'vale']) {
+  for (const id of ['nombre', 'telefono', 'vale', 'comentario']) {
     $(id).setAttribute('aria-invalid', String(id === campo));
   }
   if (campo && $(campo)) $(campo).focus();
@@ -236,11 +197,16 @@ async function enviar(evento) {
     ...estado,
     nombre: datos.get('nombre'),
     telefono: datos.get('telefono'),
-    email: datos.get('email'),
-    canal: datos.get('canal'),
+    canal: 'whatsapp',
+    comentario: datos.get('comentario'),
     vale: datos.get('vale'),
     web: datos.get('web'),
   };
+  if (!String(cuerpo.telefono).trim()) {
+    avisar('aviso-datos', t('form.faltaTelefono'));
+    marcarInvalido('telefono');
+    return;
+  }
   const boton = $('boton-confirmar');
   boton.disabled = true;
   boton.textContent = t('form.confirmando');
@@ -250,7 +216,6 @@ async function enviar(evento) {
     const cita = await api('/api/citas', { metodo: 'POST', cuerpo });
     mostrarConfirmacion(cita);
     form.reset();
-    $('campo-canal').hidden = true;
   } catch (err) {
     if (err.status === 409) {
       cambiar({ hora: null });
@@ -276,8 +241,11 @@ function mostrarConfirmacion(cita) {
   $('confirmada-cuando').textContent = t('confirmada.cuando', {
     servicio: t(`servicio.${cita.servicio}`), fecha: fechaLarga(cita.fecha), hora: cita.hora, n: cita.duracion,
   });
-  $('confirmada-avisos').replaceChildren(...cita.avisos.map((a) => el('li', { text: textoDeAviso(a) })));
+  $('confirmada-avisos').replaceChildren(
+    ...cita.avisos.map((a) => el('li', { text: textoDeAviso(a) })),
+    el('li', { text: t('confirmada.recordatorio') }));
   $('pasos').hidden = true;
+  $('llamada').hidden = true;
   avisar('aviso-general', null);
   const caja = $('confirmada');
   caja.hidden = false;
@@ -286,22 +254,42 @@ function mostrarConfirmacion(cita) {
 }
 
 function reiniciar() {
-  cambiar({ servicio: null, duracion: null, fecha: null, turno: null, hora: null });
+  cambiar({ servicio: null, duracion: null, fecha: null, hora: null });
   $('confirmada').hidden = true;
   $('pasos').hidden = false;
+  $('llamada').hidden = false;
   ocultarDesde('masaje');
   pintarServicios();
   $('paso-masaje').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ---------- «¿Tienes dudas? Te llamamos» ---------- */
+async function pedirLlamada(evento) {
+  evento.preventDefault();
+  const form = evento.currentTarget;
+  const boton = $('llamada-enviar');
+  const aviso = $('llamada-aviso');
+  boton.disabled = true;
+  try {
+    await api('/api/llamadas', { metodo: 'POST', cuerpo: Object.fromEntries(new FormData(form)) });
+    form.reset();
+    aviso.className = 'aviso aviso--ok';
+    aviso.textContent = t('llamada.hecho');
+  } catch (err) {
+    aviso.className = 'aviso';
+    aviso.textContent = err.message;
+  }
+  aviso.hidden = false;
+  boton.disabled = false;
 }
 
 /* ---------- Horario público ---------- */
 function pintarHorario() {
   const tabla = $('tabla-horario');
   if (!tabla) return; // la sección de horario puede estar oculta
-  const dias = lista(idioma, 'dias');
   // Los días seguidos con el mismo horario se muestran juntos: «Lunes – Viernes».
   const grupos = [];
-  dias.forEach((nombre, i) => {
+  lista(idioma, 'dias').forEach((nombre, i) => {
     const tramos = [];
     for (const h of info.horario.filter((x) => x.dia === i + 1 && x.activo)) {
       const ultimo = tramos.at(-1);
@@ -344,10 +332,8 @@ async function iniciar() {
   $('mes-anterior').addEventListener('click', () => moverMes(-1));
   $('mes-siguiente').addEventListener('click', () => moverMes(1));
   $('form-datos').addEventListener('submit', enviar);
+  $('form-llamada').addEventListener('submit', pedirLlamada);
   $('otra-cita').addEventListener('click', reiniciar);
-  $('telefono').addEventListener('input', (e) => {
-    $('campo-canal').hidden = e.target.value.trim() === '';
-  });
   document.addEventListener('pausatzen:reservar', (evento) => reservarDesdeFuera(evento.detail));
 
   // Enlace «Reservar con este vale»: /?vale=PZ-XXXXXX&servicio=shiatsu&duracion=75#reservar

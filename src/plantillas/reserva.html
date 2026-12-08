@@ -20,40 +20,30 @@
         </div>
       </li>
 
-      <li class="paso" id="paso-turno" hidden>
-        <h3><span class="paso__n">3</span> {{paso.turno}}</h3>
-        <div class="opciones opciones--tres" id="lista-turnos" role="group" aria-label="{{grupo.turno}}"></div>
-      </li>
-
       <li class="paso" id="paso-hora" hidden>
-        <h3><span class="paso__n">4</span> {{paso.hora}}</h3>
+        <h3><span class="paso__n">3</span> {{paso.hora}}</h3>
         <div id="zona-huecos" aria-live="polite"></div>
       </li>
 
       <li class="paso" id="paso-datos" hidden>
-        <h3><span class="paso__n">5</span> {{paso.datos}}</h3>
+        <h3><span class="paso__n">4</span> {{paso.datos}}</h3>
         <p class="resumen" id="resumen"></p>
         <form id="form-datos" novalidate>
-          <div class="campo">
-            <label for="nombre">{{form.nombre}}</label>
-            <input id="nombre" name="nombre" type="text" autocomplete="name" maxlength="80" required>
-          </div>
           <div class="campos-dos">
             <div class="campo">
-              <label for="telefono">{{form.telefono}}</label>
-              <input id="telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="612 345 678">
+              <label for="nombre">{{form.nombre}}</label>
+              <input id="nombre" name="nombre" type="text" autocomplete="name" maxlength="80" required>
             </div>
             <div class="campo">
-              <label for="email">{{form.email}}</label>
-              <input id="email" name="email" type="email" autocomplete="email" maxlength="120">
+              <label for="telefono">{{form.telefono}}</label>
+              <input id="telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="612 345 678" required>
             </div>
           </div>
-          <p class="nota">{{form.contacto}}</p>
-          <fieldset class="canal" id="campo-canal" hidden>
-            <legend>{{form.canal}}</legend>
-            <label class="pastilla"><input type="radio" name="canal" value="whatsapp" checked><span>WhatsApp</span></label>
-            <label class="pastilla"><input type="radio" name="canal" value="sms"><span>SMS</span></label>
-          </fieldset>
+          <p class="nota">{{form.whatsapp}}</p>
+          <div class="campo">
+            <label for="comentario">{{form.comentario}}</label>
+            <textarea id="comentario" name="comentario" rows="3" maxlength="500"></textarea>
+          </div>
           <div class="campo">
             <label for="vale">{{form.vale}}</label>
             <input id="vale" name="vale" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="PZ-XXXXXX">
@@ -71,10 +61,37 @@
     </ol>
 
     <div class="confirmada" id="confirmada" hidden tabindex="-1">
-      <span class="confirmada__sello" aria-hidden="true">予約</span>
+      <span class="marca__hoja marca__hoja--grande" aria-hidden="true"></span>
       <h3>{{confirmada.titulo}}</h3>
       <p class="confirmada__cuando" id="confirmada-cuando"></p>
       <ul class="confirmada__avisos" id="confirmada-avisos"></ul>
       <button type="button" class="boton boton--linea" id="otra-cita">{{confirmada.otra}}</button>
     </div>
+
+    <details class="llamada" id="llamada">
+      <summary>{{llamada.titulo}}</summary>
+      <form id="form-llamada" novalidate>
+        <p class="nota">{{llamada.texto}}</p>
+        <div class="campos-dos">
+          <div class="campo">
+            <label for="llamada-nombre">{{form.nombre}}</label>
+            <input id="llamada-nombre" name="nombre" type="text" autocomplete="name" maxlength="80" required>
+          </div>
+          <div class="campo">
+            <label for="llamada-telefono">{{form.telefono}}</label>
+            <input id="llamada-telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="llamada-comentario">{{llamada.cuando}}</label>
+          <input id="llamada-comentario" name="comentario" type="text" maxlength="200">
+        </div>
+        <div class="trampa" aria-hidden="true">
+          <label for="llamada-web">{{form.trampa}}</label>
+          <input id="llamada-web" name="web" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <p class="aviso" id="llamada-aviso" role="status" hidden></p>
+        <button class="boton boton--tinta" type="submit" id="llamada-enviar">{{llamada.enviar}}</button>
+      </form>
+    </details>
   </div>

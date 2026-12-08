@@ -310,14 +310,15 @@ a { color: inherit; }
 .campo { display: grid; gap: 0.35rem; margin-bottom: 1rem; }
 .campos-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 label, legend { font-weight: 700; font-size: 0.86rem; letter-spacing: 0.04em; }
-input[type='text'], input[type='tel'], input[type='email'], input[type='password'], input[type='date'], input[type='time'], input[type='number'], select {
+input[type='text'], input[type='tel'], input[type='email'], input[type='password'], input[type='date'], input[type='time'], input[type='number'], select, textarea {
   width: 100%; font: inherit; color: var(--tinta);
   padding: 0.8rem 0.9rem; background: var(--blanco-roto);
   border: 1.5px solid var(--linea); border-radius: 2px;
   transition: border-color var(--rapido), box-shadow var(--rapido);
 }
-input:hover, select:hover { border-color: var(--tinta-suave); }
-input:focus-visible, select:focus-visible { outline: none; border-color: var(--tinta); box-shadow: 0 0 0 3px rgba(194, 55, 29, 0.25); }
+input:hover, select:hover, textarea:hover { border-color: var(--tinta-suave); }
+textarea { resize: vertical; min-height: 5rem; line-height: 1.5; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--tinta); box-shadow: 0 0 0 3px rgba(194, 55, 29, 0.25); }
 input[aria-invalid='true'] { border-color: var(--bermellon); }
 .nota { font-size: 0.86rem; color: var(--tinta-suave); margin: 0.2rem 0 1.2rem; }
 .canal { border: 0; padding: 0; margin: 0 0 1.4rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; }
@@ -547,4 +548,43 @@ em { font-style: normal; color: var(--bermellon); }
   .cabecera nav .idiomas a { gap: 0.25rem; }
   .idiomas a span { display: none; }
   .bandera { width: 1.45rem; height: 1rem; }
+}
+
+/* ---------- «Que me llamen», dentro del panel de reserva ---------- */
+.llamada { margin-top: 2rem; padding-top: 1.4rem; border-top: 1px solid var(--linea); }
+.llamada summary, .plegable summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.llamada summary::-webkit-details-marker, .plegable summary::-webkit-details-marker { display: none; }
+.llamada summary { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
+.llamada summary::after, .plegable summary::after {
+  content: '+'; flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  font-family: var(--sans); font-size: 1.3rem; font-weight: 500; line-height: 1;
+  border: 1.5px solid currentColor; border-radius: 50%; transition: transform var(--normal) var(--salida), background-color var(--rapido), color var(--rapido);
+}
+.llamada[open] summary::after, .plegable[open] summary::after { transform: rotate(45deg); }
+.llamada summary:hover::after { background: var(--tinta); color: var(--papel); border-color: var(--tinta); }
+.llamada form { margin-top: 1.2rem; animation: aparecer var(--normal) var(--salida) both; }
+
+/* ---------- Política de reservas, plegada bajo el agendador ---------- */
+.plegable { grid-column: 2; border-top: 1.5px solid rgba(251, 248, 242, 0.35); border-bottom: 1.5px solid rgba(251, 248, 242, 0.35); }
+.plegable summary { padding: 1.3rem 0.2rem; font-family: var(--serif); font-size: clamp(1.25rem, 1.1rem + 0.8vw, 1.7rem); font-weight: 600; }
+.plegable summary:hover { color: #f3c9bb; }
+.plegable__texto { padding: 0.2rem 0.2rem 1.8rem; color: #e3dccf; max-width: 60ch; animation: aparecer var(--normal) var(--salida) both; }
+.plegable__texto > * + * { margin-top: 0.9rem; }
+.plegable__texto h3.rico__sub { font-size: 1.15rem; color: var(--papel); margin-top: 1.5rem; }
+.plegable__texto h3.rico__sub:first-child { margin-top: 0; }
+.plegable__texto h3.rico__sub + p { margin-top: 0.3rem; }
+
+/* ---------- Para empresas ---------- */
+.empresas {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: clamp(2rem, 5vw, 5rem); align-items: center;
+  padding: var(--seccion) var(--margen); background: var(--musgo) var(--grano); color: var(--blanco-roto);
+}
+.empresas .antetitulo--claro { color: #f3c9bb; }
+.empresas h2 { font-size: clamp(2rem, 1.3rem + 3vw, 3.6rem); max-width: 16ch; }
+.empresas__texto > p:not(.antetitulo) { margin-top: 1.1rem; max-width: 52ch; }
+.empresas .boton { margin-top: 2rem; }
+.empresas__media { width: 100%; box-shadow: 14px 14px 0 var(--tinta); }
+@media (max-width: 860px) {
+  .plegable { grid-column: 1; }
+  .empresas { grid-template-columns: 1fr; }
 }

@@ -52,7 +52,7 @@ export function crearApp({
   }));
 
   // El aviso de Stripe va antes de express.json: su firma se calcula sobre el cuerpo sin procesar.
-  app.use('/api/stripe/webhook', rutaWebhook({ db, pagos, notificador, urlPublica }));
+  app.use('/api/stripe/webhook', rutaWebhook({ db, pagos, notificador, urlPublica, ahora }));
 
   app.use(express.json({ limit: LIMITE_JSON }));
   app.use(cookieSession({
@@ -68,10 +68,10 @@ export function crearApp({
   app.use('/api/admin', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, rutasAdmin({ db, ahora, limitar, notificador, urlPublica }));
+  }, rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos }));
   app.use('/api', rutasPublicas({ db, notificador, ahora, limitar, pagos }));
   app.use('/api', rutasTienda({ db, pagos, notificador, limitar, urlPublica }));
-  app.use('/api', rutasVales({ db, limitar }));
+  app.use('/api', rutasVales({ db, limitar, pagos, notificador, urlPublica, ahora }));
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'No encontrado.' }));
 
   // La portada se genera con las secciones guardadas; el resto son ficheros.

@@ -227,3 +227,46 @@
 .boton-mini--ok { color: #3a4a2c; }
 .boton-mini--ok:hover { background: var(--musgo); border-color: var(--musgo); color: var(--blanco-roto); }
 .barra__titulo .marca__hoja { background-color: var(--papel); }
+
+/* ---------- Llamadas pendientes ---------- */
+.llamadas { margin: 0 0 2.4rem; padding: 1.4rem 1.6rem; background: #f7ecd2; border-left: 5px solid #c79a2b; }
+.llamadas h2 { font-size: 1.3rem; margin-bottom: 0.6rem; }
+.llamada { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1.4rem; padding: 0.8rem 0; border-top: 1px solid rgba(29, 27, 24, 0.14); }
+.cita__comentario { margin-top: 0.25rem; font-size: 0.9rem; font-style: italic; color: var(--tinta); overflow-wrap: anywhere; }
+.campo--ancho { grid-column: 1 / -1; }
+
+/* ---------- Calendario del mes ---------- */
+.cal { max-width: 62rem; margin-bottom: 3rem; }
+.cal__barra { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.cal__barra h2 { min-width: 11rem; text-align: center; font-size: 1.5rem; }
+.cal__semana, .cal__dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.4rem; }
+.cal__semana { margin-bottom: 0.4rem; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tinta-suave); }
+.cal__dia {
+  display: grid; align-content: start; gap: 0.2rem; min-height: 5.4rem; padding: 0.5rem 0.55rem; text-align: left;
+  font: inherit; color: var(--tinta); background: var(--blanco-roto); border: 1.5px solid var(--linea); border-radius: 2px; cursor: pointer;
+  transition: border-color 150ms, transform 150ms, box-shadow 150ms;
+}
+.cal__dia:hover { border-color: var(--tinta); transform: translateY(-2px); box-shadow: 3px 3px 0 var(--papel-hondo); }
+.cal__dia[aria-pressed='true'] { border-color: var(--tinta); box-shadow: 4px 4px 0 var(--bermellon); }
+.cal__dia.es-cerrado { background: var(--papel-hondo); color: var(--tinta-suave); }
+.cal__dia.es-propio { border-left: 5px solid var(--musgo); }
+.cal__numero { font-family: var(--serif); font-size: 1.25rem; font-weight: 800; line-height: 1; }
+.cal__horas { font-size: 0.74rem; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.cal__citas { justify-self: start; padding: 0.05rem 0.4rem; font-size: 0.7rem; font-weight: 700; background: var(--tinta); color: var(--papel); border-radius: 999px; }
+.cal__leyenda { display: flex; align-items: center; gap: 0.5rem; margin: 0.8rem 0 1.4rem; font-size: 0.82rem; color: var(--tinta-suave); }
+.cal__marca { display: inline-block; width: 0.9rem; height: 0.9rem; border: 1.5px solid var(--linea); }
+.cal__marca--propio { border-left: 5px solid var(--musgo); background: var(--blanco-roto); }
+.cal__marca--cerrado { background: var(--papel-hondo); margin-left: 1rem; }
+.cal__editor { max-width: 34rem; }
+.cal__editor h2 { font-size: 1.3rem; }
+.cal__editor .turno-edit { margin: 0.6rem 0; }
+.turno-edit--dia { grid-template-columns: 7.5rem var(--ancho-hora) auto var(--ancho-hora); }
+.turno-edit__nombre--visible { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-weight: 700; font-size: 0.9rem; }
+.cal__editor .sec__botones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; margin-top: 1.2rem; }
+.titulo-apartado { font-size: 1.6rem; margin-bottom: 0.4rem; padding-top: 1.6rem; border-top: 2px solid var(--tinta); }
+@media (max-width: 720px) {
+  .cal__dia { min-height: 4rem; padding: 0.35rem; }
+  .cal__horas { display: none; }
+  .cal__dia.es-cerrado .cal__numero { text-decoration: line-through; }
+  .turno-edit--dia { grid-template-columns: 5.6rem var(--ancho-hora) auto var(--ancho-hora); gap: 0.35rem; }
+}

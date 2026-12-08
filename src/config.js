@@ -25,16 +25,18 @@ export const PRODUCTOS = Object.freeze([
     nombre: 'Shiatsu Zen · bono de 3 sesiones', precio_cent: 15000,
     nota: 'Caduca a los 3 meses de la primera sesión' }),
   producto({ id: 'shiatsu-bono-5', servicio: 'shiatsu', tipo: 'bono',
-    nombre: 'Shiatsu Zen · bono de 5 sesiones', precio_cent: 25000 }),
+    nombre: 'Shiatsu Zen · bono de 5 sesiones', precio_cent: 25000,
+    nota: 'Caduca a los 3 meses de la primera sesión' }),
   producto({ id: 'camilla-60', servicio: 'camilla', tipo: 'sesion', duracion: 60,
     nombre: 'Masaje en camilla · sesión de 60 min', precio_cent: 6000 }),
   producto({ id: 'camilla-90', servicio: 'camilla', tipo: 'sesion', duracion: 90,
     nombre: 'Masaje en camilla · sesión de 90 min', precio_cent: 8000 }),
   producto({ id: 'camilla-bono-3', servicio: 'camilla', tipo: 'bono',
-    nombre: 'Masaje en camilla · bono de 3 sesiones de 60 min', precio_cent: 15500 }),
+    nombre: 'Masaje en camilla · bono de 3 sesiones de 60 min', precio_cent: 15500,
+    nota: 'Caduca a los 3 meses' }),
   producto({ id: 'camilla-bono-5', servicio: 'camilla', tipo: 'bono',
     nombre: 'Masaje en camilla · bono de 5 sesiones de 60 min', precio_cent: 27000,
-    nota: 'Caduca a los 6 meses' }),
+    nota: 'Caduca a los 3 meses' }),
 ]);
 
 export function buscarProducto(id) {
@@ -48,6 +50,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   email_contacto: 'eiderlv@gmail.com',
   antelacion_horas: '2',
   max_dias: '60',
+  limpieza_min: '30',
 });
 
 // Valores sembrados por versiones anteriores que se actualizan solos al arrancar

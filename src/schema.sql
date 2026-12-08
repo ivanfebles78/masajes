@@ -167,3 +167,32 @@ CREATE TABLE IF NOT EXISTS vales (
 
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS vale_id INTEGER REFERENCES vales (id);
 CREATE INDEX IF NOT EXISTS citas_vale ON citas (vale_id) WHERE vale_id IS NOT NULL;
+
+-- Reservas: comentario del cliente y marca de recordatorio ya enviado.
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS comentario TEXT NOT NULL DEFAULT '';
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS recordatorio_en TIMESTAMPTZ;
+
+-- Pago por Bizum de un vale: sesión de pago abierta en Stripe.
+ALTER TABLE vales ADD COLUMN IF NOT EXISTS stripe_sesion TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS vales_sesion ON vales (stripe_sesion) WHERE stripe_sesion IS NOT NULL;
+
+-- Horario propio de un día concreto (calendario del panel). Si una fecha tiene
+-- filas aquí, sustituyen al horario semanal de ese día.
+CREATE TABLE IF NOT EXISTS horario_fechas (
+  fecha   DATE NOT NULL,
+  turno   TEXT NOT NULL CHECK (turno IN ('manana', 'mediodia', 'tarde')),
+  inicio  TEXT NOT NULL,
+  fin     TEXT NOT NULL,
+  activo  BOOLEAN NOT NULL DEFAULT TRUE,
+  PRIMARY KEY (fecha, turno)
+);
+
+-- Clientes que piden que se les llame.
+CREATE TABLE IF NOT EXISTS llamadas (
+  id          SERIAL PRIMARY KEY,
+  nombre      TEXT NOT NULL,
+  telefono    TEXT NOT NULL,
+  comentario  TEXT NOT NULL DEFAULT '',
+  creada_en   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atendida    BOOLEAN NOT NULL DEFAULT FALSE
+);

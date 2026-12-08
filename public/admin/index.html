@@ -77,12 +77,18 @@
               <div class="campo"><label for="nc-canal">Aviso al móvil por</label>
                 <select id="nc-canal" name="canal"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option></select>
               </div>
+              <div class="campo campo--ancho"><label for="nc-comentario">Comentario (opcional)</label><input id="nc-comentario" name="comentario" type="text" maxlength="500"></div>
             </div>
             <label class="casilla"><input type="checkbox" name="avisar" checked> Enviar la confirmación al cliente (si has puesto correo o teléfono)</label>
             <p class="nota">Puedes ponerla en cualquier día y hora, también fuera del horario. Solo se impide que se pise con otra cita.</p>
             <button class="boton boton--bermellon" type="submit">Crear cita</button>
           </form>
         </details>
+
+        <section class="llamadas" id="bloque-llamadas" hidden>
+          <h2>Piden que les llames</h2>
+          <div id="lista-llamadas"></div>
+        </section>
 
         <div id="resumen-citas" hidden></div>
 
@@ -131,9 +137,22 @@
 
       <section id="seccion-horario" role="tabpanel" hidden>
         <div class="titulo-seccion">
-          <h1>Horario semanal</h1>
-          <p class="nota">Define el rango de cada turno. Los turnos seguidos forman una jornada continua; el cliente elige turno y ve solo los huecos que empiezan en él.</p>
+          <h1>Horario</h1>
+          <p class="nota">Arriba, el calendario del mes: pulsa un día para darle un horario distinto o cerrarlo. Abajo, el horario semanal que siguen los demás días.</p>
         </div>
+        <div class="cal">
+          <div class="cal__barra">
+            <button type="button" class="boton-mini boton-mini--neutro" id="cal-anterior" aria-label="Mes anterior">←</button>
+            <h2 id="cal-titulo" aria-live="polite"></h2>
+            <button type="button" class="boton-mini boton-mini--neutro" id="cal-siguiente" aria-label="Mes siguiente">→</button>
+          </div>
+          <div class="cal__semana" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+          <div class="cal__dias" id="cal-dias"></div>
+          <p class="cal__leyenda"><span class="cal__marca cal__marca--propio"></span> Horario propio <span class="cal__marca cal__marca--cerrado"></span> Cerrado</p>
+          <div id="cal-editor"></div>
+        </div>
+        <h2 class="titulo-apartado">Horario semanal</h2>
+        <p class="nota">Define el rango de cada turno. Los turnos seguidos forman una jornada continua; el cliente ve todas las horas libres del día que elija.</p>
         <form id="form-horario">
           <div class="tabla-horario" id="tabla-horario-admin"></div>
           <button class="boton boton--bermellon" type="submit">Guardar horario</button>
@@ -173,6 +192,7 @@
             <div class="campos-dos">
               <div class="campo"><label for="aj-antelacion">Antelación mínima (horas)</label><input id="aj-antelacion" name="antelacion_horas" type="number" min="0" max="72" required></div>
               <div class="campo"><label for="aj-max">Reservar hasta (días vista)</label><input id="aj-max" name="max_dias" type="number" min="1" max="365" required></div>
+              <div class="campo"><label for="aj-limpieza">Limpieza de la sala tras cada masaje (minutos)</label><input id="aj-limpieza" name="limpieza_min" type="number" min="0" max="120" step="5" required></div>
             </div>
             <button class="boton boton--bermellon" type="submit">Guardar ajustes</button>
           </form>

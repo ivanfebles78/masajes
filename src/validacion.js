@@ -36,8 +36,9 @@ export function validarFechaTurno(entrada) {
   const fecha = texto(entrada?.fecha);
   const turno = texto(entrada?.turno);
   if (!esFechaValida(fecha)) throw new ErrorValidacion('La fecha no es válida.', 'fecha');
-  if (!TURNOS.includes(turno)) throw new ErrorValidacion('El turno no es válido.', 'turno');
-  return { fecha, turno };
+  // El turno es opcional: sin él se consulta el día entero.
+  if (turno && !TURNOS.includes(turno)) throw new ErrorValidacion('El turno no es válido.', 'turno');
+  return { fecha, turno: turno || null };
 }
 
 export function validarServicio(entrada) {
@@ -59,11 +60,34 @@ export function validarCita(cuerpo) {
   const hora = texto(cuerpo?.hora);
   if (!esHoraValida(hora)) throw new ErrorValidacion('La hora no es válida.', 'hora');
 
+  const contacto = validarContacto(cuerpo, { obligatorio: true });
+  if (!contacto.telefono) {
+    throw new ErrorValidacion('Necesitamos tu teléfono para confirmarte la cita por WhatsApp.', 'telefono');
+  }
   return {
     fecha, turno, servicio, duracion, hora,
-    ...validarContacto(cuerpo, { obligatorio: true }),
+    ...contacto,
+    comentario: validarComentario(cuerpo?.comentario, LIMITE_COMENTARIO),
     vale: validarCodigoDeVale(cuerpo?.vale),
   };
+}
+
+const LIMITE_COMENTARIO = 500;
+const LIMITE_COMENTARIO_LLAMADA = 200;
+
+function validarComentario(valor, maximo) {
+  const comentario = textoLargo(valor);
+  if (comentario.length > maximo) {
+    throw new ErrorValidacion(`El comentario no puede pasar de ${maximo} caracteres.`, 'comentario');
+  }
+  return comentario;
+}
+
+/** Petición de «que me llamen»: nombre y teléfono obligatorios. */
+export function validarLlamada(cuerpo) {
+  const { nombre, telefono } = validarContacto(cuerpo, { obligatorio: true });
+  if (!telefono) throw new ErrorValidacion('Indica un teléfono al que podamos llamarte.', 'telefono');
+  return { nombre, telefono, comentario: validarComentario(cuerpo?.comentario, LIMITE_COMENTARIO_LLAMADA) };
 }
 
 const RE_CODIGO_VALE = /^PZ-[A-Z2-9]{6}$/;
@@ -86,7 +110,9 @@ export function validarVale(cuerpo) {
   const producto = texto(cuerpo?.producto);
   if (!buscarProducto(producto)) throw new ErrorValidacion('Ese producto no existe.', 'producto');
   const { nombre, telefono, email } = validarContacto(cuerpo, { obligatorio: false });
-  if (!email) throw new ErrorValidacion('Necesitamos tu correo para enviarte el vale.', 'email');
+  if (!email && !telefono) {
+    throw new ErrorValidacion('Necesitamos un correo o un teléfono para enviarte el vale.', 'email');
+  }
   const esRegalo = cuerpo?.es_regalo !== false;
   const para = esRegalo ? texto(cuerpo?.para).replace(/\s+/g, ' ') : nombre;
   if (para.length < LIMITES.NOMBRE_MIN || para.length > LIMITES.NOMBRE_MAX) {
@@ -99,7 +125,7 @@ export function validarVale(cuerpo) {
     mensaje: esRegalo ? texto(cuerpo?.mensaje).slice(0, LIMITE_MENSAJE_VALE) : '',
     es_regalo: esRegalo,
     nombre,
-    email,
+    email: email ?? '',
     telefono,
     idioma: IDIOMAS.includes(idioma) ? idioma : 'es',
   };
@@ -149,6 +175,7 @@ export function validarCitaAdmin(cuerpo) {
   return {
     fecha, hora, servicio, duracion,
     ...validarContacto(cuerpo, { obligatorio: false }),
+    comentario: validarComentario(cuerpo?.comentario, LIMITE_COMENTARIO),
     avisar: cuerpo?.avisar === true,
   };
 }
@@ -311,6 +338,26 @@ export function validarHorario(cuerpo) {
   });
 }
 
+/** Horario propio de un día concreto: como mucho una fila por turno. */
+export function validarHorarioDia(cuerpo) {
+  const filas = cuerpo?.horario;
+  if (!Array.isArray(filas) || filas.length === 0 || filas.length > TURNOS.length) {
+    throw new ErrorValidacion('El horario enviado no es válido.');
+  }
+  const vistos = new Set();
+  return filas.map((fila) => {
+    const turno = texto(fila?.turno);
+    const inicio = texto(fila?.inicio);
+    const fin = texto(fila?.fin);
+    if (!TURNOS.includes(turno) || vistos.has(turno)) throw new ErrorValidacion('El horario enviado no es válido.');
+    vistos.add(turno);
+    if (!esHoraValida(inicio) || !esHoraValida(fin) || aMinutos(fin) <= aMinutos(inicio)) {
+      throw new ErrorValidacion('En cada turno la hora de fin debe ser posterior a la de inicio.');
+    }
+    return { turno, inicio, fin, activo: fila?.activo === true };
+  });
+}
+
 export function validarBloqueo(cuerpo) {
   const fecha = texto(cuerpo?.fecha);
   if (!esFechaValida(fecha)) throw new ErrorValidacion('La fecha no es válida.', 'fecha');
@@ -329,6 +376,7 @@ const REGLAS_AJUSTES = {
   email_contacto: { tipo: 'correo', min: 0, max: 120 },
   antelacion_horas: { tipo: 'entero', min: 0, max: 72 },
   max_dias: { tipo: 'entero', min: 1, max: 365 },
+  limpieza_min: { tipo: 'entero', min: 0, max: 120 },
 };
 
 export function validarAjustes(cuerpo) {

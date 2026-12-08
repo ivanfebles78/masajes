@@ -3,7 +3,8 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { AJUSTES_POR_DEFECTO, SERVICIOS, TURNOS } from '../config.js';
 import { leerProductos } from '../catalogo.js';
-import { validarCita, validarConsulta } from '../validacion.js';
+import { validarCita, validarConsulta, validarLlamada } from '../validacion.js';
+import { diasEspeciales, llamadasPendientes, pedirLlamada } from '../calendario.js';
 import {
   crearCita,
   disponibilidad,
@@ -17,6 +18,8 @@ const VENTANA_MS = 15 * 60 * 1000;
 const MAX_CONSULTAS = 120;
 const VENTANA_RESERVA_MS = 60 * 60 * 1000;
 const MAX_RESERVAS = 8;
+const MAX_LLAMADAS = 4;
+const MAX_LLAMADAS_PENDIENTES = 200;
 
 function limitador(windowMs, limit, mensaje, activo) {
   if (!activo) return (_req, _res, next) => next();
@@ -34,9 +37,12 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
   const limiteConsultas = limitador(VENTANA_MS, MAX_CONSULTAS, 'Demasiadas consultas. Prueba en unos minutos.', limitar);
   const limiteReservas = limitador(VENTANA_RESERVA_MS, MAX_RESERVAS, 'Demasiadas reservas desde tu conexión. Llámanos, por favor.', limitar);
 
+  const limiteLlamadas = limitador(VENTANA_RESERVA_MS, MAX_LLAMADAS, 'Ya hemos recibido tu petición. Te llamaremos pronto.', limitar);
+
   router.get('/info', limiteConsultas, async (_req, res) => {
     const [ajustes, horario, productos] = await Promise.all([leerAjustes(db), leerHorario(db), leerProductos(db)]);
     const hoy = ahoraEnSalon(ahora()).fecha;
+    const ultimoDia = sumarDias(hoy, ajustes.max_dias);
     res.json({
       ok: true,
       data: {
@@ -48,7 +54,9 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
         productos,
         pagoOnline: pagos.activo,
         hoy,
-        ultimoDia: sumarDias(hoy, ajustes.max_dias),
+        ultimoDia,
+        // Días que no siguen el horario semanal: true = abre, false = cierra.
+        diasEspeciales: await diasEspeciales(db, hoy, ultimoDia),
         horario: horario.map(({ dia_semana, turno, inicio, fin, activo }) => (
           { dia: dia_semana, turno, inicio, fin, activo }
         )),
@@ -61,6 +69,18 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
     const { fecha, turno } = consulta;
     const resultado = await disponibilidad(db, consulta, ahora());
     res.json({ ok: true, data: { fecha, turno, ...resultado } });
+  });
+
+  router.post('/llamadas', limiteLlamadas, async (req, res) => {
+    if (typeof req.body?.web === 'string' && req.body.web.trim() !== '') {
+      return res.status(400).json({ ok: false, error: 'No se pudo procesar la solicitud.' });
+    }
+    const datos = validarLlamada(req.body);
+    if ((await llamadasPendientes(db)).length >= MAX_LLAMADAS_PENDIENTES) {
+      return res.status(429).json({ ok: false, error: 'Ahora mismo no podemos apuntar más llamadas. Escríbenos, por favor.' });
+    }
+    await pedirLlamada(db, datos);
+    res.status(201).json({ ok: true });
   });
 
   router.post('/citas', limiteReservas, async (req, res) => {

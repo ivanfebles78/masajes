@@ -1,5 +1,6 @@
 // Panel de administración.
 import { cargarEditor, cargarPrecios, iniciarEditor } from '/admin/editor.js';
+import { cargarCalendario, iniciarCalendario } from '/admin/calendario.js';
 import { api, el, euros, DIAS, NOMBRE_TURNO, NOMBRE_CANAL, fechaLarga, mayuscula, pintarNombre } from '/js/comun.js';
 
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,7 @@ function filaCita(cita) {
       el('p', { class: 'cita__servicio', text: `${NOMBRE_SERVICIO[cita.servicio] ?? cita.servicio}${cita.vale ? ` · vale ${cita.vale}` : ''}` })),
     el('div', {},
       el('p', { class: 'cita__contacto' }, contacto),
+      cita.comentario ? el('p', { class: 'cita__comentario', text: `«${cita.comentario}»` }) : null,
       el('div', { class: 'etiquetas' }, etiquetas)),
     el('div', { class: 'cita__accion' },
       cancelada || cita.fecha < hoyEnSalon ? null : el('button', {
@@ -109,7 +111,30 @@ function pintarResumen(r) {
         servicios.length > 0 ? el('ul', { class: 'recuento' }, servicios) : el('p', { class: 'nota', text: 'Todavía no hay citas pasadas.' }))));
 }
 
+/** Clientes que han pedido que se les llame y siguen sin atender. */
+async function cargarLlamadas() {
+  const datos = await intentar(() => api('/api/admin/llamadas'));
+  if (!datos) return;
+  $('bloque-llamadas').hidden = datos.llamadas.length === 0;
+  $('lista-llamadas').replaceChildren(...datos.llamadas.map((llamada) => el('article', { class: 'llamada' },
+    el('div', {},
+      el('p', { class: 'cita__nombre', text: llamada.nombre }),
+      el('p', { class: 'cita__contacto' }, el('a', { href: `tel:${llamada.telefono}`, text: llamada.telefono }), ` · pedida el ${llamada.creada}`),
+      llamada.comentario ? el('p', { class: 'cita__comentario', text: `«${llamada.comentario}»` }) : null),
+    el('button', {
+      type: 'button', class: 'boton-mini boton-mini--ok', text: 'Ya le he llamado',
+      onclick: async () => {
+        const hecho = await intentar(async () => {
+          await api(`/api/admin/llamadas/${llamada.id}/atendida`, { metodo: 'POST' });
+          return true;
+        });
+        if (hecho) cargarLlamadas();
+      },
+    }))));
+}
+
 async function cargarCitas() {
+  cargarLlamadas();
   const historial = vistaCitas === 'historial';
   const consulta = new URLSearchParams();
   if ($('filtro-desde').value) consulta.set('desde', $('filtro-desde').value);
@@ -223,7 +248,9 @@ async function accionDeVale(vale, accion, pregunta, hecho) {
 
 function filaVale(vale) {
   const estado = ESTADO_VALE[vale.estado] ?? { texto: vale.estado, clase: 'simulado' };
-  const contacto = [el('a', { href: `mailto:${vale.comprador_email}`, text: vale.comprador_email })];
+  const contacto = vale.comprador_email
+    ? [el('a', { href: `mailto:${vale.comprador_email}`, text: vale.comprador_email })]
+    : [];
   if (vale.comprador_telefono) contacto.push(' · ', el('a', { href: `tel:${vale.comprador_telefono}`, text: vale.comprador_telefono }));
   const acciones = [el('a', { class: 'boton-mini boton-mini--neutro', href: `/vale?t=${vale.token}`, target: '_blank', rel: 'noopener', text: 'Ver vale' })];
   if (vale.estado === 'pendiente') {
@@ -360,6 +387,7 @@ function pintarAjustes(ajustes) {
   $('aj-email').value = ajustes.email_contacto;
   $('aj-antelacion').value = ajustes.antelacion_horas;
   $('aj-max').value = ajustes.max_dias;
+  $('aj-limpieza').value = ajustes.limpieza_min;
 }
 
 async function cargarAjustes() {
@@ -394,7 +422,7 @@ async function cambiarClave(evento) {
 }
 
 /* ---------- Navegación y sesión ---------- */
-const CARGADORES = { citas: cargarCitas, vales: cargarVales, web: cargarEditor, precios: cargarPrecios, horario: cargarHorario, bloqueos: cargarBloqueos, ajustes: cargarAjustes };
+const CARGADORES = { citas: cargarCitas, vales: cargarVales, web: cargarEditor, precios: cargarPrecios, horario: () => { cargarCalendario(); cargarHorario(); }, bloqueos: cargarBloqueos, ajustes: cargarAjustes };
 
 function abrirPestana(nombre) {
   for (const seccion of SECCIONES) {
@@ -433,6 +461,7 @@ async function salir() {
 
 async function iniciar() {
   iniciarEditor({ intentar, avisar });
+  iniciarCalendario({ intentar, avisar });
   $('form-acceso').addEventListener('submit', entrar);
   $('salir').addEventListener('click', salir);
   $('form-cita').addEventListener('submit', crearCita);

@@ -5,6 +5,7 @@ import { AJUSTES_POR_DEFECTO } from '../config.js';
 import { validarPedido } from '../validacion.js';
 import { leerAjustes } from '../servicio.js';
 import { MONEDA } from '../pagos.js';
+import { confirmarValePorSesion } from './vales.js';
 import {
   crearPedido,
   descartarPedido,
@@ -58,7 +59,7 @@ async function confirmarPago({ db, notificador, urlBase }, idSesion, cobro) {
 }
 
 /** Aviso de Stripe. Necesita el cuerpo sin procesar para comprobar la firma. */
-export function rutaWebhook({ db, pagos, notificador, urlPublica }) {
+export function rutaWebhook({ db, pagos, notificador, urlPublica, ahora = () => new Date() }) {
   const router = Router();
   router.post('/', express.raw({ type: 'application/json', limit: LIMITE_WEBHOOK }), async (req, res) => {
     if (!pagos.webhookActivo) return res.status(503).json({ ok: false, error: 'Webhook sin configurar.' });
@@ -72,8 +73,10 @@ export function rutaWebhook({ db, pagos, notificador, urlPublica }) {
     const pagado = evento.type === 'checkout.session.async_payment_succeeded'
       || (evento.type === 'checkout.session.completed' && sesion?.payment_status === 'paid');
     if (pagado) {
-      await confirmarPago({ db, notificador, urlBase: urlPublica(req) }, sesion.id,
-        { importe: sesion.amount_total, moneda: sesion.currency });
+      const cobro = { importe: sesion.amount_total, moneda: sesion.currency, referencia: sesion.client_reference_id ?? null };
+      // La sesión es de un pedido de la tienda o de un vale: cada función ignora las que no son suyas.
+      await confirmarPago({ db, notificador, urlBase: urlPublica(req) }, sesion.id, cobro);
+      await confirmarValePorSesion({ db, notificador, ahora, urlBase: urlPublica(req) }, sesion.id, cobro);
     }
     else if (evento.type === 'checkout.session.expired') await marcarCaducado(db, sesion.id);
     res.json({ ok: true });

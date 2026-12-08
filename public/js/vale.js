@@ -66,7 +66,7 @@ function dibujarSesion(ctx, vale, { t, hoja, telefono, validez }) {
   }
   escribir(ctx, t('vale.codigo').toUpperCase(), 700, 252, { fuente: `500 15px ${SANS}`, color: COLOR.oro, espacio: 4 });
   escribir(ctx, vale.codigo, 700, 292, { fuente: `28px ${SERIF}`, color: COLOR.verde, espacio: 2 });
-  escribir(ctx, `${t('vale.validoHasta')}: ${validez}`, 700, 350, { fuente: `16px ${SANS}`, color: COLOR.gris });
+  escribir(ctx, validez, 700, 350, { fuente: `16px ${SANS}`, color: COLOR.gris });
 
   ctx.drawImage(hoja, 0, 322, 245, 273);
 
@@ -95,7 +95,7 @@ function dibujarBono(ctx, vale, { t, hoja, hojaPeq, telefono, validez }) {
     ctx.drawImage(hojaPeq, 113, y + (alto - lado) / 2, lado * (hojaPeq.width / hojaPeq.height), lado);
   }
 
-  escribir(ctx, `${t('vale.validoHasta')}: ${validez}`, 113, 522, { fuente: `22px ${SANS}`, color: COLOR.verde });
+  escribir(ctx, validez, 113, 522, { fuente: `22px ${SANS}`, color: COLOR.verde });
   const pie = ajustar(ctx, `${t('vale.para')}: ${vale.para}  ·  ${t('vale.codigo')}: ${vale.codigo}`, `17px ${SANS}`, 540);
   escribir(ctx, pie, 113, 556, { fuente: `17px ${SANS}`, color: COLOR.gris });
 
@@ -116,7 +116,10 @@ async function dibujarVale(vale, t, telefono) {
   ctx.fillStyle = COLOR.fondo;
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
   ctx.textBaseline = 'alphabetic';
-  const contexto = { t, hoja, hojaPeq: hoja, telefono, validez: fechaCortaEn(vale.idioma, vale.valido_hasta) };
+  const contexto = { t, hoja, hojaPeq: hoja, telefono, validez: vale.valido_hasta
+      ? `${t('vale.validoHasta')}: ${fechaCortaEn(vale.idioma, vale.valido_hasta)}`
+      : t('vale.caducaPrimera'),
+  };
   if (vale.sesiones > 1) dibujarBono(ctx, vale, contexto);
   else dibujarSesion(ctx, vale, contexto);
   lienzo.hidden = false;
@@ -132,6 +135,28 @@ function prepararDescarga(lienzo, vale, t) {
     enlace.download = `vale-pausatzen-${vale.codigo}.png`;
     enlace.hidden = false;
   }, 'image/png');
+}
+
+/** Botón «Pagar con Bizum»: pide al servidor la página de pago y lleva allí al comprador. */
+function prepararPago(token, t) {
+  const boton = $('vale-pagar');
+  boton.textContent = t('vale.pagar');
+  boton.hidden = false;
+  boton.addEventListener('click', async () => {
+    const error = $('vale-error');
+    error.hidden = true;
+    boton.disabled = true;
+    boton.textContent = t('vale.abriendoPago');
+    try {
+      const { url } = await api('/api/vales/pagar', { metodo: 'POST', cuerpo: { t: token } });
+      window.location.assign(url);
+    } catch (err) {
+      error.textContent = err.message;
+      error.hidden = false;
+      boton.disabled = false;
+      boton.textContent = t('vale.pagar');
+    }
+  });
 }
 
 async function iniciar() {
@@ -157,7 +182,9 @@ async function iniciar() {
   }
   if (vale.estado !== 'pagado') {
     $('vale-titulo').textContent = t('vale.pendiente');
-    $('vale-texto').textContent = t('vale.pendienteTexto', { importe: euros(vale.precio_cent) });
+    const importe = euros(vale.precio_cent);
+    $('vale-texto').textContent = t(vale.pagoOnline ? 'vale.pendienteBizum' : 'vale.pendienteTexto', { importe });
+    if (vale.pagoOnline) prepararPago(token, t);
     return;
   }
 

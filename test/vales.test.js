@@ -32,7 +32,7 @@ const tokenDe = (r) => new URL(r.json.data.url, base).searchParams.get('t');
 const estadoDe = async (token) => (await pedir(`/api/vales/estado?t=${token}`)).json.data;
 const reservar = (extra) => pedir('/api/citas', {
   metodo: 'POST',
-  cuerpo: { turno: 'manana', servicio: 'shiatsu', duracion: 75, nombre: 'Marta', email: 'marta@ejemplo.test', ...extra },
+  cuerpo: { servicio: 'shiatsu', duracion: 75, nombre: 'Marta', telefono: '611000001', ...extra },
 });
 
 async function valeDelPanel(token) {
@@ -153,14 +153,22 @@ test('pedir un vale regalo lo crea pendiente de pago, sin revelar el código', a
   assert.deepEqual(vale, {
     estado: 'pendiente', codigo: null, producto: 'shiatsu-75', servicio: 'shiatsu', duracion: 75, sesiones: 1, usadas: 0,
     precio_cent: 5500, para: 'Lucía Regalada', mensaje: 'Feliz cumple', idioma: 'eu', valido_hasta: null,
+    caducidad: 'seis_meses', pagoOnline: false,
   });
+  // Sin Stripe configurado, la dirección es la página propia del vale.
+  assert.equal(r.json.data.url, `/vale?t=${token}`);
   assert.equal((await pedir('/vale?t=' + token)).status, 200);
 });
 
 test('valida la solicitud de vale', async () => {
   assert.equal((await pedirVale({ producto: 'masaje-gratis', para: 'X Y' })).status, 400);
   assert.equal((await pedirVale({ producto: 'shiatsu-75', para: '' })).status, 400);
-  assert.equal((await pedirVale({ producto: 'shiatsu-75', para: 'Lucía', email: '' })).status, 400);
+  // Hace falta un correo o un teléfono: solo falla si faltan los dos.
+  const sinContacto = await pedirVale({ producto: 'shiatsu-75', para: 'Lucía', email: '' });
+  assert.equal(sinContacto.status, 400);
+  assert.equal(sinContacto.json.campo, 'email');
+  assert.equal((await pedirVale({ producto: 'shiatsu-75', para: 'Lucía', email: 'no-es-correo' })).status, 400);
+  assert.equal((await pedirVale({ producto: 'shiatsu-75', para: 'Lucía', email: '', telefono: '123' })).status, 400);
   assert.equal((await pedirVale({ producto: 'shiatsu-75', para: 'Lucía', web: 'http://spam' })).status, 400);
   assert.equal((await pedir('/api/vales/estado?t=nada')).status, 404);
   assert.equal((await pedir(`/api/vales/estado?t=${'a'.repeat(48)}`)).status, 404);
@@ -188,6 +196,25 @@ test('solo el administrador confirma el pago; entonces hay código, validez y co
   assert.equal(vale.valido_hasta, '2027-05-23'); // seis meses desde «hoy»
 });
 
+test('un vale pedido solo con teléfono se crea y, al pagarse, se avisa por WhatsApp simulado', async () => {
+  const r = await pedirVale({ producto: 'camilla-60', es_regalo: true, para: 'Nerea', email: '', telefono: '612 111 222' });
+  assert.equal(r.status, 201);
+  const token = tokenDe(r);
+  const delPanel = await valeDelPanel(token);
+  assert.equal(delPanel.comprador_telefono, '+34612111222');
+  assert.equal(delPanel.comprador_email, '');
+  const enviados = correos.length;
+  assert.equal((await pedir(`/api/admin/vales/${delPanel.id}/pagado`, { metodo: 'POST', sesion: true })).status, 200);
+  // No hay correo al que escribir.
+  assert.equal(correos.length, enviados);
+  const vale = await estadoDe(token);
+  assert.equal(vale.estado, 'pagado');
+  assert.equal(vale.caducidad, 'seis_meses');
+  assert.equal(vale.valido_hasta, '2027-05-23');
+  // Con correo y teléfono también se admite.
+  assert.equal((await pedirVale({ producto: 'camilla-60', para: 'Nerea', telefono: '612111222' })).status, 201);
+});
+
 test('el código del vale se usa al reservar: una vez para una sesión, y solo para su masaje', async () => {
   const token = tokenDe(await pedirVale({ producto: 'shiatsu-75', es_regalo: true, para: 'Marta' }));
   const { id, codigo } = await valeDelPanel(token);
@@ -205,13 +232,16 @@ test('el código del vale se usa al reservar: una vez para una sesión, y solo p
   assert.equal(otro.status, 400);
   // Fecha posterior a la caducidad.
   await pedir('/api/admin/ajustes', { metodo: 'PUT', sesion: true, cuerpo: { max_dias: 365 } });
-  assert.equal((await reservar({ fecha: '2027-06-01', hora: '09:00', vale: codigo })).status, 400);
+  const caducado = await reservar({ fecha: '2027-06-01', hora: '09:00', vale: codigo });
+  assert.equal(caducado.status, 400);
+  assert.match(caducado.json.error, /caduca el 23\/05\/2027/);
 
   // En minúsculas y sin el prefijo también vale.
   const buena = await reservar({ fecha: '2026-12-01', hora: '09:00', vale: ` ${codigo.slice(3).toLowerCase()} ` });
   assert.equal(buena.status, 201);
   assert.equal((await estadoDe(token)).usadas, 1);
-  const agotado = await reservar({ fecha: '2026-12-01', hora: '10:15', vale: codigo, email: 'otra@ejemplo.test' });
+  // El siguiente hueco es a las 10:45: 75 minutos de masaje y 30 de limpieza.
+  const agotado = await reservar({ fecha: '2026-12-01', hora: '10:45', vale: codigo, telefono: '611000002' });
   assert.equal(agotado.status, 400);
   assert.match(agotado.json.error, /ya se ha usado/);
 
@@ -222,23 +252,76 @@ test('el código del vale se usa al reservar: una vez para una sesión, y solo p
   await pedir(`/api/admin/citas/${citas.find((c) => c.hora === '09:00').id}/cancelar`, { metodo: 'POST', sesion: true });
   assert.equal((await estadoDe(token)).usadas, 0);
   // Sin código, la reserva funciona como siempre.
-  assert.equal((await reservar({ fecha: '2026-12-01', hora: '09:00', email: 'sin@ejemplo.test' })).status, 201);
+  assert.equal((await reservar({ fecha: '2026-12-01', hora: '09:00', telefono: '611000003' })).status, 201);
 });
 
-test('un bono para uno mismo sirve para tantas reservas como sesiones tiene', async () => {
+test('un bono de camilla para uno mismo sirve para sus sesiones y caduca a los 3 meses del pago', async () => {
   const r = await pedirVale({ producto: 'camilla-bono-3', es_regalo: false, para: 'se ignora' });
   const token = tokenDe(r);
   const delPanel = await valeDelPanel(token);
   assert.equal(delPanel.para, 'Ana Compradora');
   assert.equal(delPanel.sesiones, 3);
   assert.equal(delPanel.duracion_min, 60);
+  assert.equal((await estadoDe(token)).caducidad, 'tres_meses');
   await pedir(`/api/admin/vales/${delPanel.id}/pagado`, { metodo: 'POST', sesion: true });
+  // «Hoy» es 23-11-2026: tres meses desde el pago.
+  assert.equal((await estadoDe(token)).valido_hasta, '2027-02-23');
+  assert.ok(correos.at(-1).text.includes('Válido hasta el 23/02/2027.'));
   const cita = (extra) => reservar({ servicio: 'camilla', duracion: 60, vale: delPanel.codigo, ...extra });
-  assert.equal((await cita({ fecha: '2026-12-02', hora: '09:00', email: 'b1@ejemplo.test' })).status, 201);
-  assert.equal((await cita({ fecha: '2026-12-03', hora: '09:00', email: 'b2@ejemplo.test' })).status, 201);
-  assert.equal((await cita({ fecha: '2026-12-04', hora: '09:00', email: 'b3@ejemplo.test' })).status, 201);
-  assert.equal((await cita({ fecha: '2026-12-09', hora: '09:00', email: 'b4@ejemplo.test' })).status, 400);
+  // Pasada la caducidad no sirve (el máximo de días ya se amplió a 365 en la prueba anterior).
+  const tarde = await cita({ fecha: '2027-02-24', hora: '09:00', telefono: '611000010' });
+  assert.equal(tarde.status, 400);
+  assert.equal(tarde.json.campo, 'vale');
+  assert.equal((await cita({ fecha: '2026-12-02', hora: '09:00', telefono: '611000011' })).status, 201);
+  assert.equal((await cita({ fecha: '2026-12-03', hora: '09:00', telefono: '611000012' })).status, 201);
+  assert.equal((await cita({ fecha: '2027-02-23', hora: '09:00', telefono: '611000013' })).status, 201);
+  assert.equal((await cita({ fecha: '2026-12-09', hora: '09:00', telefono: '611000014' })).status, 400);
+  const vale = await estadoDe(token);
+  assert.equal(vale.usadas, 3);
+  // Usarlo no mueve la caducidad.
+  assert.equal(vale.valido_hasta, '2027-02-23');
+});
+
+test('un bono de shiatsu no tiene fecha al pagarse: caduca a los 3 meses de la primera cita reservada', async () => {
+  const token = tokenDe(await pedirVale({ producto: 'shiatsu-bono-3', es_regalo: false }));
+  const { id, codigo } = await valeDelPanel(token);
+  assert.equal((await estadoDe(token)).caducidad, 'primera_sesion');
+  await pedir(`/api/admin/vales/${id}/pagado`, { metodo: 'POST', sesion: true });
+  const pagado = await estadoDe(token);
+  assert.equal(pagado.estado, 'pagado');
+  assert.equal(pagado.valido_hasta, null);
+  assert.equal(pagado.caducidad, 'primera_sesion');
+  assert.ok(correos.at(-1).text.includes('Caduca a los 3 meses de la primera sesión.'));
+
+  const cita = (extra) => reservar({ vale: codigo, ...extra });
+  // Un intento fallido (hueco inexistente) no pone en marcha el plazo.
+  assert.equal((await cita({ fecha: '2026-12-15', hora: '09:10', telefono: '611000020' })).status, 409);
+  assert.equal((await estadoDe(token)).valido_hasta, null);
+
+  // Sin fecha de caducidad todavía, la primera cita puede ser dentro de muchos meses.
+  assert.equal((await cita({ fecha: '2027-08-16', hora: '09:00', telefono: '611000020' })).status, 201);
+  assert.equal((await estadoDe(token)).valido_hasta, '2027-11-16');
+  // La segunda cita no mueve el plazo, y fuera de él ya no se puede reservar.
+  assert.equal((await cita({ fecha: '2027-09-01', hora: '09:00', telefono: '611000021' })).status, 201);
+  assert.equal((await estadoDe(token)).valido_hasta, '2027-11-16');
+  const fuera = await cita({ fecha: '2027-11-17', hora: '09:00', telefono: '611000022' });
+  assert.equal(fuera.status, 400);
+  assert.match(fuera.json.error, /caduca el 16\/11\/2027/);
+  assert.equal((await cita({ fecha: '2027-11-16', hora: '09:00', telefono: '611000022' })).status, 201);
   assert.equal((await estadoDe(token)).usadas, 3);
+});
+
+test('los bonos de 5 sesiones siguen la misma regla de caducidad que los de 3', async () => {
+  const pagar = async (producto) => {
+    const token = tokenDe(await pedirVale({ producto, es_regalo: false }));
+    const { id, sesiones } = await valeDelPanel(token);
+    await pedir(`/api/admin/vales/${id}/pagado`, { metodo: 'POST', sesion: true });
+    const { caducidad, valido_hasta: validoHasta } = await estadoDe(token);
+    return [sesiones, caducidad, validoHasta];
+  };
+  assert.deepEqual(await pagar('shiatsu-bono-5'), [5, 'primera_sesion', null]);
+  assert.deepEqual(await pagar('camilla-bono-5'), [5, 'tres_meses', '2027-02-23']);
+  assert.deepEqual(await pagar('camilla-90'), [1, 'seis_meses', '2027-05-23']);
 });
 
 test('un vale cancelado deja de servir', async () => {
@@ -250,5 +333,5 @@ test('un vale cancelado deja de servir', async () => {
   const vale = await estadoDe(token);
   assert.equal(vale.estado, 'cancelado');
   assert.equal(vale.codigo, null);
-  assert.equal((await reservar({ fecha: '2026-12-10', hora: '09:00', vale: codigo, email: 'c@ejemplo.test' })).status, 400);
+  assert.equal((await reservar({ fecha: '2026-12-10', hora: '09:00', vale: codigo, telefono: '611000030' })).status, 400);
 });
