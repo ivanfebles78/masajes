@@ -3,7 +3,7 @@ import { cargarEditor, cargarPrecios, iniciarEditor } from '/admin/editor.js';
 import { api, el, euros, DIAS, NOMBRE_TURNO, NOMBRE_CANAL, fechaLarga, mayuscula, pintarNombre } from '/js/comun.js';
 
 const $ = (id) => document.getElementById(id);
-const SECCIONES = ['citas', 'pedidos', 'web', 'precios', 'horario', 'bloqueos', 'ajustes'];
+const SECCIONES = ['citas', 'vales', 'web', 'precios', 'horario', 'bloqueos', 'ajustes'];
 const NOMBRE_SERVICIO = { shiatsu: 'Shiatsu Zen', camilla: 'Masaje en camilla' };
 const MS_AVISO = 4000;
 const TURNOS = ['manana', 'mediodia', 'tarde'];
@@ -55,7 +55,7 @@ function filaCita(cita) {
     el('p', { class: 'cita__hora', text: cita.hora }, el('small', { text: `${cita.duracion_min} min` })),
     el('div', {},
       el('p', { class: 'cita__nombre', text: cita.nombre }),
-      el('p', { class: 'cita__servicio', text: NOMBRE_SERVICIO[cita.servicio] ?? cita.servicio })),
+      el('p', { class: 'cita__servicio', text: `${NOMBRE_SERVICIO[cita.servicio] ?? cita.servicio}${cita.vale ? ` · vale ${cita.vale}` : ''}` })),
     el('div', {},
       el('p', { class: 'cita__contacto' }, contacto),
       el('div', { class: 'etiquetas' }, etiquetas)),
@@ -194,40 +194,76 @@ async function cancelarCita(cita) {
   await cargarCitas();
 }
 
-/* ---------- Pedidos ---------- */
-const ESTADO_PEDIDO = {
+/* ---------- Vales regalo ---------- */
+const ESTADO_VALE = {
   pagado: { texto: 'Pagado', clase: 'enviado' },
-  pendiente: { texto: 'Sin pagar', clase: 'simulado' },
+  pendiente: { texto: 'Pendiente de pago', clase: 'simulado' },
   cancelado: { texto: 'Cancelado', clase: 'error' },
 };
+const NOMBRE_PRODUCTO = {
+  'shiatsu-75': 'Shiatsu Zen · 75 min',
+  'shiatsu-bono-3': 'Shiatsu Zen · bono de 3',
+  'shiatsu-bono-5': 'Shiatsu Zen · bono de 5',
+  'camilla-60': 'Camilla · 60 min',
+  'camilla-90': 'Camilla · 90 min',
+  'camilla-bono-3': 'Camilla 60 min · bono de 3',
+  'camilla-bono-5': 'Camilla 60 min · bono de 5',
+};
 
-function filaPedido(pedido) {
-  const estado = ESTADO_PEDIDO[pedido.estado] ?? { texto: pedido.estado, clase: 'simulado' };
-  const contacto = [el('a', { href: `mailto:${pedido.email}`, text: pedido.email })];
-  if (pedido.telefono) contacto.push(' · ', el('a', { href: `tel:${pedido.telefono}`, text: pedido.telefono }));
-  const regalo = pedido.es_regalo
-    ? el('p', { class: 'pedido__regalo', text: `Regalo${pedido.regalo_para ? ` para ${pedido.regalo_para}` : ''}${pedido.regalo_mensaje ? `: «${pedido.regalo_mensaje}»` : ''}` })
-    : null;
-  return el('article', { class: `pedido${pedido.estado === 'pagado' ? '' : ' es-secundario'}` },
-    el('div', {},
-      el('p', { class: 'pedido__codigo', text: pedido.codigo }),
-      el('p', { class: 'pedido__fecha', text: pedido.creado })),
-    el('div', {},
-      el('p', { class: 'cita__nombre', text: pedido.nombre }),
-      el('p', { class: 'cita__contacto' }, contacto),
-      regalo),
-    el('ul', { class: 'pedido__lineas' }, pedido.lineas.map((l) => el('li', { text: `${l.cantidad} × ${l.nombre}` }))),
-    el('div', { class: 'pedido__total' },
-      el('strong', { text: euros(pedido.total_cent) }),
-      el('span', { class: `etiqueta etiqueta--${estado.clase}`, text: estado.texto })));
+async function accionDeVale(vale, accion, pregunta, hecho) {
+  if (!window.confirm(pregunta)) return;
+  const bien = await intentar(async () => {
+    await api(`/api/admin/vales/${vale.id}/${accion}`, { metodo: 'POST' });
+    return true;
+  });
+  if (!bien) return;
+  avisar(hecho);
+  await cargarVales();
 }
 
-async function cargarPedidos() {
-  const datos = await intentar(() => api('/api/admin/pedidos'));
+function filaVale(vale) {
+  const estado = ESTADO_VALE[vale.estado] ?? { texto: vale.estado, clase: 'simulado' };
+  const contacto = [el('a', { href: `mailto:${vale.comprador_email}`, text: vale.comprador_email })];
+  if (vale.comprador_telefono) contacto.push(' · ', el('a', { href: `tel:${vale.comprador_telefono}`, text: vale.comprador_telefono }));
+  const acciones = [el('a', { class: 'boton-mini boton-mini--neutro', href: `/vale?t=${vale.token}`, target: '_blank', rel: 'noopener', text: 'Ver vale' })];
+  if (vale.estado === 'pendiente') {
+    acciones.unshift(el('button', {
+      type: 'button', class: 'boton-mini boton-mini--ok', text: 'Marcar como pagado',
+      onclick: () => accionDeVale(vale, 'pagado',
+        `¿Confirmas que has recibido ${euros(vale.precio_cent)} por el vale ${vale.codigo}? El comprador podrá descargarlo.`,
+        'Vale marcado como pagado.'),
+    }));
+  }
+  if (vale.estado !== 'cancelado') {
+    acciones.push(el('button', {
+      type: 'button', class: 'boton-mini', text: 'Cancelar',
+      onclick: () => accionDeVale(vale, 'cancelar', `¿Cancelar el vale ${vale.codigo}? Su código dejará de servir.`, 'Vale cancelado.'),
+    }));
+  }
+  return el('article', { class: `pedido${vale.estado === 'cancelado' ? ' es-secundario' : ''}` },
+    el('div', {},
+      el('p', { class: 'pedido__codigo', text: vale.codigo }),
+      el('p', { class: 'pedido__fecha', text: vale.creado })),
+    el('div', {},
+      el('p', { class: 'cita__nombre', text: `Para: ${vale.para}` }),
+      el('p', { class: 'cita__servicio', text: NOMBRE_PRODUCTO[vale.producto_id] ?? vale.producto_id }),
+      vale.mensaje ? el('p', { class: 'pedido__regalo', text: `«${vale.mensaje}»` }) : null),
+    el('div', {},
+      el('p', { class: 'cita__nombre', text: `${vale.es_regalo ? 'Lo compra' : 'Para sí'}: ${vale.comprador_nombre}` }),
+      el('p', { class: 'cita__contacto' }, contacto),
+      el('p', { class: 'pedido__fecha', text: `Usado ${vale.usadas} de ${vale.sesiones}${vale.valido_hasta ? ` · válido hasta ${vale.valido_hasta.split('-').reverse().join('/')}` : ''}` })),
+    el('div', { class: 'pedido__total' },
+      el('strong', { text: euros(vale.precio_cent) }),
+      el('span', { class: `etiqueta etiqueta--${estado.clase}`, text: estado.texto }),
+      el('div', { class: 'pedido__acciones' }, acciones)));
+}
+
+async function cargarVales() {
+  const datos = await intentar(() => api('/api/admin/vales'));
   if (!datos) return;
-  $('lista-pedidos').replaceChildren(...(datos.pedidos.length > 0
-    ? datos.pedidos.map(filaPedido)
-    : [el('p', { class: 'vacio', text: 'Todavía no hay pedidos.' })]));
+  $('lista-vales').replaceChildren(...(datos.vales.length > 0
+    ? datos.vales.map(filaVale)
+    : [el('p', { class: 'vacio', text: 'Todavía no hay vales.' })]));
 }
 
 /* ---------- Horario ---------- */
@@ -358,7 +394,7 @@ async function cambiarClave(evento) {
 }
 
 /* ---------- Navegación y sesión ---------- */
-const CARGADORES = { citas: cargarCitas, pedidos: cargarPedidos, web: cargarEditor, precios: cargarPrecios, horario: cargarHorario, bloqueos: cargarBloqueos, ajustes: cargarAjustes };
+const CARGADORES = { citas: cargarCitas, vales: cargarVales, web: cargarEditor, precios: cargarPrecios, horario: cargarHorario, bloqueos: cargarBloqueos, ajustes: cargarAjustes };
 
 function abrirPestana(nombre) {
   for (const seccion of SECCIONES) {

@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { rutasEditor } from './editor.js';
+import { rutasValesAdmin } from './vales.js';
 import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { COSTE_BCRYPT } from '../db.js';
@@ -32,7 +33,7 @@ async function buscarAdmin(db, usuario) {
   return rows[0] ?? null;
 }
 
-export function rutasAdmin({ db, ahora, limitar, notificador }) {
+export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica }) {
   const router = Router();
 
   const limiteLogin = limitar
@@ -106,6 +107,7 @@ export function rutasAdmin({ db, ahora, limitar, notificador }) {
     const { rows } = await db.query(
       `SELECT c.id, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.hora, c.turno, c.servicio, c.duracion_min, c.nombre,
               c.telefono, c.email, c.canal, c.estado,
+              (SELECT v.codigo FROM vales v WHERE v.id = c.vale_id) AS vale,
               COALESCE((
                 SELECT json_agg(json_build_object('canal', n.canal, 'estado', n.estado) ORDER BY n.id)
                 FROM notificaciones n WHERE n.cita_id = c.id
@@ -154,6 +156,7 @@ export function rutasAdmin({ db, ahora, limitar, notificador }) {
   });
 
   router.use(rutasEditor({ db }));
+  router.use(rutasValesAdmin({ db, ahora, notificador, urlPublica }));
 
   router.get('/pedidos', async (_req, res) => {
     const { rows } = await db.query(

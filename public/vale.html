@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>PausatZen</title>
+  <link rel="icon" type="image/png" href="/img/ginkgo-peq.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Marcellus&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/estilos.css">
+</head>
+<body class="pagina-simple">
+  <main class="pago pago--vale">
+    <span class="marca__hoja marca__hoja--grande" aria-hidden="true"></span>
+    <h1 id="vale-titulo" aria-live="polite">…</h1>
+    <p id="vale-texto"></p>
+    <canvas class="vale__lienzo" id="vale-lienzo" width="1050" height="600" hidden></canvas>
+    <p class="pago__acciones">
+      <a class="boton boton--bermellon" id="vale-descargar" hidden></a>
+      <a class="boton boton--tinta" id="vale-reservar" hidden></a>
+      <a class="boton boton--linea" id="vale-volver" href="/"></a>
+    </p>
+  </main>
+  <script type="module" src="/js/vale.js"></script>
+</body>
+</html>

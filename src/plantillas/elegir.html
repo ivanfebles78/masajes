@@ -1,0 +1,58 @@
+  <dialog class="elegir" id="elegir" aria-labelledby="elegir-titulo">
+    <div class="elegir__caja">
+      <header class="elegir__cabecera">
+        <div>
+          <p class="antetitulo" id="elegir-producto"></p>
+          <h2 id="elegir-titulo">{{elegir.titulo}}</h2>
+        </div>
+        <button type="button" class="elegir__cerrar" id="elegir-cerrar" aria-label="{{elegir.cerrar}}">×</button>
+      </header>
+
+      <div class="elegir__opciones" id="elegir-opciones">
+        <button type="button" class="opcion" id="opcion-regalar">
+          <strong>{{elegir.regalar}}</strong><small>{{elegir.regalarDesc}}</small>
+        </button>
+        <button type="button" class="opcion" id="opcion-reservar">
+          <strong>{{elegir.reservar}}</strong><small>{{elegir.reservarDesc}}</small>
+        </button>
+        <button type="button" class="opcion" id="opcion-para-mi" hidden>
+          <strong>{{elegir.paraMi}}</strong><small>{{elegir.paraMiDesc}}</small>
+        </button>
+      </div>
+
+      <form id="form-regalo" novalidate hidden>
+        <button type="button" class="elegir__volver" id="elegir-volver">{{elegir.volver}}</button>
+        <div id="campos-para">
+          <div class="campo">
+            <label for="regalo-para">{{regalo.para}}</label>
+            <input id="regalo-para" name="para" type="text" maxlength="80">
+          </div>
+          <div class="campo">
+            <label for="regalo-mensaje">{{regalo.mensaje}}</label>
+            <input id="regalo-mensaje" name="mensaje" type="text" maxlength="120">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="regalo-nombre">{{regalo.tuNombre}}</label>
+          <input id="regalo-nombre" name="nombre" type="text" autocomplete="name" maxlength="80" required>
+        </div>
+        <div class="campos-dos">
+          <div class="campo">
+            <label for="regalo-email">{{regalo.tuEmail}}</label>
+            <input id="regalo-email" name="email" type="email" autocomplete="email" maxlength="120" required>
+          </div>
+          <div class="campo">
+            <label for="regalo-telefono">{{regalo.tuTelefono}}</label>
+            <input id="regalo-telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+          </div>
+        </div>
+        <div class="trampa" aria-hidden="true">
+          <label for="regalo-web">{{form.trampa}}</label>
+          <input id="regalo-web" name="web" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <p class="aviso" id="regalo-error" role="alert" hidden></p>
+        <button class="boton boton--bermellon boton--ancho" type="submit" id="regalo-enviar">{{regalo.crear}}</button>
+        <p class="nota">{{regalo.nota}}</p>
+      </form>
+    </div>
+  </dialog>

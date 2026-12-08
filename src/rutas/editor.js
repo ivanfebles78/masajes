@@ -8,6 +8,7 @@ import {
   crearSeccion,
   listarSecciones,
   ordenarSecciones,
+  traduccionesDeSecciones,
 } from '../secciones.js';
 import { LIMITE_VIDEO, claseDeMedio, guardarMedio, limpiarMedios } from '../medios.js';
 import { guardarPrecios, leerProductos } from '../catalogo.js';
@@ -35,12 +36,13 @@ export function rutasEditor({ db }) {
   const router = Router();
 
   router.get('/secciones', async (_req, res) => {
-    const secciones = await listarSecciones(db);
+    const [secciones, traducciones] = await Promise.all([listarSecciones(db), traduccionesDeSecciones(db)]);
     res.json({
       ok: true,
       data: {
         secciones: secciones.map((s) => ({
           ...s,
+          traducciones: traducciones[s.id] ?? {},
           nombre: NOMBRE_SECCION[s.tipo] ?? NOMBRE_SECCION.libre,
           borrable: s.tipo === 'libre',
           ocultable: !SIEMPRE_VISIBLES.includes(s.tipo),

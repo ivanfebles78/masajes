@@ -101,8 +101,8 @@ test('la web se genera con el contenido inicial y en su orden', async () => {
   assert.ok(html.includes('<h1 id="titulo-portada">Manos que <em>escuchan</em> al cuerpo.</h1>'));
   assert.ok(html.includes('Política de reservas.'));
   assert.ok(html.includes('id="form-datos"'), 'conserva el formulario de reserva');
-  assert.ok(html.includes('id="carrito"'), 'conserva el carrito');
-  const orden = ['id="portada"', 'id="masajes"', 'id="ventosas"', 'id="franja"', 'id="reservar"', 'id="politica"', 'id="contacto"', 'id="horario"']
+  assert.ok(html.includes('id="elegir"'), 'conserva el diálogo de regalar o reservar');
+  const orden = ['id="portada"', 'id="masajes"', 'id="franja"', 'id="reservar"', 'id="politica"', 'id="contacto"', 'id="horario"']
     .map((marca) => html.indexOf(marca));
   assert.ok(orden.every((p) => p > 0));
   assert.deepEqual(orden, [...orden].sort((a, b) => a - b));
@@ -142,7 +142,7 @@ test('se puede añadir una sección en una posición, moverla, ocultarla y borra
   assert.deepEqual(principales.slice(0, 3).map((s) => s.clave ?? s.id), ['portada', 'masajes', nueva]);
   let html = await web();
   assert.ok(html.indexOf('Bonos de Navidad') > html.indexOf('id="masajes"'));
-  assert.ok(html.indexOf('Bonos de Navidad') < html.indexOf('id="ventosas"'));
+  assert.ok(html.indexOf('Bonos de Navidad') < html.indexOf('id="franja"'));
   assert.ok(html.includes('<ul class="rico__lista"><li>Uno</li><li>Dos</li></ul>'));
 
   // Moverla al final.
@@ -178,7 +178,7 @@ test('ocultar una sección de serie la quita de la web y del menú', async () =>
 });
 
 test('valida título, longitud del contenido y tipo de medio', async () => {
-  const ventosas = await porClave('ventosas');
+  const ventosas = await porClave('politica');
   const cambiar = (extra) => pedir(`/api/admin/secciones/${ventosas.id}`, { metodo: 'PUT', cuerpo: { ...campos(ventosas), ...extra } });
   assert.equal((await cambiar({ titulo: '  ' })).status, 400);
   assert.equal((await cambiar({ texto: 'x'.repeat(6001) })).status, 400);

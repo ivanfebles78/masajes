@@ -498,3 +498,47 @@ em { font-style: normal; color: var(--bermellon); }
 @media (max-width: 860px) {
   .bloque { grid-template-columns: 1fr; }
 }
+
+/* ---------- Logotipo: hoja de ginkgo y «+» ---------- */
+.marca__hoja {
+  display: inline-block; flex: none; width: 2.3rem; height: 2.55rem;
+  background-color: var(--bermellon);
+  -webkit-mask: url('/img/ginkgo-peq.png') center / contain no-repeat;
+  mask: url('/img/ginkgo-peq.png') center / contain no-repeat;
+}
+.marca__hoja--grande { width: 5rem; height: 5.6rem; margin-bottom: 1rem; }
+.marca__t { font-weight: 500; padding: 0 0.04em; }
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Selector de idioma ---------- */
+.idiomas { display: inline-flex; border: 1.5px solid var(--linea); border-radius: 999px; overflow: hidden; }
+.idiomas a { padding: 0.5rem 0.65rem; font: 700 0.78rem/1 var(--sans); letter-spacing: 0.06em; text-decoration: none; color: var(--tinta-suave); transition: background-color var(--rapido), color var(--rapido); }
+.idiomas a:hover { background: var(--papel-hondo); color: var(--tinta); }
+.idiomas a[aria-current='true'] { background: var(--tinta); color: var(--papel); }
+.cabecera nav .idiomas a { display: inline-block; }
+
+/* ---------- Diálogo «regalar o reservar» ---------- */
+.elegir {
+  width: min(34rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 0;
+  background: var(--papel) var(--grano); color: var(--tinta); box-shadow: 14px 14px 0 var(--bermellon);
+}
+.elegir::backdrop { background: rgba(29, 27, 24, 0.6); }
+.elegir[open] { animation: aparecer var(--normal) var(--salida); }
+.elegir__caja { padding: clamp(1.2rem, 4vw, 2rem); }
+.elegir__cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; }
+.elegir__cabecera h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.2rem); }
+.elegir__cabecera .antetitulo { margin-bottom: 0.5rem; letter-spacing: 0.12em; }
+.elegir__cerrar { flex: none; width: 2.6rem; height: 2.6rem; font-size: 1.6rem; line-height: 1; cursor: pointer; background: transparent; color: var(--tinta); border: 1.5px solid var(--linea); border-radius: 50%; transition: background-color var(--rapido), color var(--rapido); }
+.elegir__cerrar:hover { background: var(--tinta); color: var(--papel); }
+.elegir__opciones { display: grid; gap: 0.8rem; }
+.elegir__volver { margin-bottom: 0.6rem; padding: 0; font: 700 0.9rem var(--sans); color: var(--bermellon-hondo); background: none; border: 0; cursor: pointer; }
+.elegir__volver:hover { text-decoration: underline; }
+
+/* ---------- Página del vale ---------- */
+.pago--vale { max-width: 46rem; }
+.vale__lienzo { display: block; width: 100%; height: auto; margin: 1.6rem 0 0; box-shadow: 10px 10px 0 var(--papel-hondo); border: 1px solid var(--linea); }
+
+@media (max-width: 520px) {
+  .marca__hoja { width: 1.9rem; height: 2.1rem; }
+  .idiomas a { padding: 0.5rem 0.5rem; }
+}

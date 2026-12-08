@@ -23,7 +23,7 @@ export const SECCIONES_INICIALES = Object.freeze([
   fija('masajes', {
     antetitulo: 'Los masajes',
     titulo: 'Dos maneras de soltar.',
-    texto: 'Regala una sesión o un bono: añádelo al carrito y marca «Es un regalo».',
+    texto: 'Regala una sesión o un bono: pulsa «Elegir» y después «Regalarlo».',
   }),
   hija('ficha-shiatsu', 'masajes', {
     antetitulo: '75 minutos',
@@ -52,18 +52,6 @@ A través de maniobras, presiones, movilizaciones y estiramientos adaptados a ca
 Según tus necesidades y el criterio de la sesión, el trabajo puede complementarse con técnicas tradicionales como las ventosas o la moxibustión.
 
 ## Cada masaje es diferente, porque cada cuerpo y cada momento necesitan algo distinto.`,
-  }),
-  libre('ventosas', {
-    antetitulo: 'Técnicas tradicionales',
-    titulo: 'Ventosas.',
-    texto: `La técnica de las ventosas (cupping) pertenece a la medicina tradicional china y se utiliza desde hace miles de años. Consiste en aplicar una ventosa sobre la piel y provocar un efecto de vacío para mejorar la vascularización local de la zona, permitiendo un mayor flujo de oxígeno y nutrientes y una mejor retirada de sustancias de desecho.
-
-Se aplica como complemento del masaje, cuando la sesión lo pide. Tradicionalmente se emplea para:
-
-- Aliviar tensiones y molestias musculares por sobrecarga o actividad física.
-- Favorecer la circulación y la recuperación de la zona tratada.
-- Acompañar la digestión.
-- Ayudar a relajarse y a descansar mejor.`,
   }),
   fija('franja', {
     titulo: 'Una persona, una sesión, *ninguna prisa*.',
@@ -104,6 +92,129 @@ Gracias por tu comprensión y colaboración. Esta política me permite respetar 
     titulo: 'Cuándo abrimos.',
   }),
 ]);
+
+// Traducciones de partida de las secciones de serie. Se siembran una sola vez;
+// después se editan desde el panel, igual que el texto en español.
+export const TRADUCCIONES_INICIALES = Object.freeze({
+  portada: {
+    en: {
+      antetitulo: 'Estella · Lizarra',
+      titulo: 'Hands that *listen* to the body.',
+      texto: 'Zen Shiatsu and table massage with a Chinese Medicine approach. A space to pause, listen to yourself and reconnect.',
+    },
+    eu: {
+      antetitulo: 'Lizarra · Estella',
+      titulo: 'Gorputza *entzuten* duten eskuak.',
+      texto: 'Shiatsu Zen eta ohatilako masajea, Txinako Medikuntzaren ikuspegitik. Gelditzeko, zeure burua entzuteko eta zeurekin berriro konektatzeko gunea.',
+    },
+  },
+  masajes: {
+    en: { antetitulo: 'The massages', titulo: 'Two ways to let go.', texto: 'Give a session or a pass as a gift: press “Choose” and then “Give it as a gift”.' },
+    eu: { antetitulo: 'Masajeak', titulo: 'Askatzeko bi modu.', texto: 'Oparitu saio bat edo bonu bat: sakatu «Aukeratu» eta gero «Oparitu».' },
+  },
+  'ficha-shiatsu': {
+    en: {
+      antetitulo: '75 minutes',
+      titulo: 'Zen Shiatsu',
+      texto: `A whole-body experience of care through gentle, sustained pressure, adapted stretches and deep, mindful bodywork that helps release tension, improve mobility and support the body’s balance.
+
+Each session adapts to your needs and to the moment you are in, paying attention to your body, your breathing and your sensations.
+
+Shiatsu can accompany you in times of stress, tiredness, difficulty sleeping, muscle and joint discomfort, headaches, digestive tension or changes in the menstrual cycle. It can also be a support in moments of physical and emotional overload, encouraging relaxation and general wellbeing.
+
+## A space to pause, listen to yourself and reconnect.
+
+> Shiatsu is received in comfortable clothes. You can bring your own or, if you prefer, I have clothes for you to change into during the session.`,
+    },
+    eu: {
+      antetitulo: '75 minutu',
+      titulo: 'Shiatsu Zen',
+      texto: `Zaintza integraleko esperientzia bat, presio leun eta iraunkorren, egokitutako luzaketen eta gorputz-lan sakon eta kontzientearen bidez; tentsioak askatzen, mugikortasuna hobetzen eta organismoaren oreka sustatzen laguntzen du.
+
+Saio bakoitza zure beharretara eta bizi duzun unera egokitzen da, zure gorputzari, arnasari eta sentsazioei arreta jarriz.
+
+Shiatsua lagungarri izan daiteke estres, nekea, lo egiteko zailtasunak, muskuluetako eta artikulazioetako minak, buruko minak, digestio-tentsioak edo hilekoaren zikloaren aldaketak daudenean. Gainkarga fisiko eta emozionaleko uneetan ere lagun dezake, erlaxazioa eta ongizate orokorra sustatuz.
+
+## Gelditzeko, zeure burua entzuteko eta zeurekin berriro konektatzeko gunea.
+
+> Shiatsua arropa erosoarekin jasotzen da. Zurea ekar dezakezu edo, nahiago baduzu, saioan aldatzeko arropa badaukat.`,
+    },
+  },
+  'ficha-camilla': {
+    en: {
+      antetitulo: 'Chinese Medicine approach · 60 or 90 minutes',
+      titulo: 'Table massage',
+      texto: `A personalised massage that combines different bodywork techniques and resources, drawing on Shiatsu, Hawaiian massage and Traditional Chinese Medicine.
+
+Through manoeuvres, pressure, mobilisations and stretches adapted to each person, it aims to release tension, encourage circulation and give a deep feeling of rest and wellbeing.
+
+Depending on your needs and on how the session unfolds, the work may be complemented with traditional techniques such as cupping or moxibustion.
+
+## Every massage is different, because every body and every moment needs something different.`,
+    },
+    eu: {
+      antetitulo: 'Txinako Medikuntzaren ikuspegia · 60 edo 90 minutu',
+      titulo: 'Ohatilako masajea',
+      texto: `Masaje pertsonalizatua, gorputz-laneko hainbat teknika eta baliabide konbinatzen dituena, Shiatsuaren, Hawaiiko masajearen eta Txinako Medikuntza Tradizionalaren eraginak bilduz.
+
+Pertsona bakoitzari egokitutako maniobra, presio, mobilizazio eta luzaketen bidez, tentsioak askatzea, zirkulazioa sustatzea eta atseden eta ongizate sakoneko sentsazioa ematea du helburu.
+
+Zure beharren eta saioaren irizpidearen arabera, lana teknika tradizionalekin osa daiteke, hala nola bentosekin edo moxibustioarekin.
+
+## Masaje bakoitza desberdina da, gorputz eta une bakoitzak zerbait desberdina behar duelako.`,
+    },
+  },
+  franja: {
+    en: { antetitulo: '', titulo: 'One person, one session, *no rush*.', texto: '' },
+    eu: { antetitulo: '', titulo: 'Pertsona bat, saio bat, *presarik ez*.', texto: '' },
+  },
+  reserva: {
+    en: { antetitulo: 'Online booking', titulo: 'Book in a minute.', texto: 'Tell us which massage you want and when suits you. Nothing is paid in advance.' },
+    eu: { antetitulo: 'Online hitzordua', titulo: 'Erreserbatu minutu batean.', texto: 'Esaguzu zein masaje nahi duzun eta noiz datorkizun ondo. Ez da ezer aurretik ordaintzen.' },
+  },
+  politica: {
+    en: {
+      antetitulo: 'Before you come',
+      titulo: 'Booking policy.',
+      texto: `## Cancellations and changes
+Please give at least 24 hours’ notice. Otherwise, 50 % of the session price will be charged.
+
+## Late arrivals
+I will do my best to adapt, although the session may have to be shortened to respect the next client’s time.
+
+## Payment
+Cash and Bizum are accepted.
+
+Thank you for your understanding and cooperation. This policy lets me respect my working time and offer that slot to other people who may be waiting for an appointment.`,
+    },
+    eu: {
+      antetitulo: 'Etorri aurretik',
+      titulo: 'Erreserba-politika.',
+      texto: `## Ezeztapenak eta hitzordu-aldaketak
+Mesedez, jakinarazi gutxienez 24 ordu lehenago. Bestela, saioaren zenbatekoaren % 50 kobratuko da.
+
+## Berandu iristea
+Ahal dudan guztia egingo dut egokitzeko, baina baliteke saioaren iraupena laburtzea, hurrengo bezeroaren ordutegia errespetatzeko.
+
+## Ordainketa moduak
+Eskudirutan eta Bizum bidez ordain daiteke.
+
+Eskerrik asko zure ulermenagatik eta laguntzagatik. Politika honek nire lan-denbora errespetatzea eta ordu hori hitzorduaren zain egon daitezkeen beste pertsona batzuei eskaintzea ahalbidetzen dit.`,
+    },
+  },
+  contacto: {
+    en: { antetitulo: 'Shall we talk?', titulo: 'Still not sure which session to choose?', texto: 'Do you need an appointment at a specific time? Write to me or send me a message.' },
+    eu: { antetitulo: 'Hitz egingo dugu?', titulo: 'Oraindik zalantzak dituzu zein saio aukeratu?', texto: 'Ordu jakin batean hitzordua behar duzu? Idatzi iezadazu edo bidali mezu bat.' },
+  },
+  corporativo: {
+    en: { antetitulo: 'For companies', titulo: 'Pausa(t)Zen corporate', texto: 'Workplace wellbeing programmes based on Shiatsu and Traditional Chinese Medicine. Write to me and we will prepare a tailored proposal.' },
+    eu: { antetitulo: 'Enpresentzat', titulo: 'Pausa(t)Zen korporatiboa', texto: 'Laneko ongizate-programak, Shiatsuan eta Txinako Medikuntza Tradizionalean oinarrituak. Idatzi iezadazu eta neurrira egindako proposamena prestatuko dugu.' },
+  },
+  horario: {
+    en: { antetitulo: 'Opening hours', titulo: 'When we are open.', texto: '' },
+    eu: { antetitulo: 'Ordutegia', titulo: 'Noiz irekitzen dugun.', texto: '' },
+  },
+});
 
 /** Nombre con el que el panel presenta cada sección fija. */
 export const NOMBRE_SECCION = Object.freeze({

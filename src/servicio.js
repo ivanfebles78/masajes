@@ -9,6 +9,7 @@ import {
   huecosLibres,
   jornadaContinua,
 } from './slots.js';
+import { valeParaCita } from './vales.js';
 
 const COD_DUPLICADO = '23505';
 
@@ -125,11 +126,12 @@ export async function crearCita(db, datos, instante = new Date()) {
       // Freno al acaparamiento de huecos y al envío de correos a terceros.
       const activas = await citasActivasDeContacto(tx, datos, ahoraEnSalon(instante).fecha);
       if (activas >= LIMITES.CITAS_ACTIVAS_POR_CONTACTO) throw new ErrorDemasiadasCitas();
+      const valeId = datos.vale ? await valeParaCita(tx, datos.vale, datos) : null;
       const { rows } = await tx.query(
-        `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal, vale_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
         [datos.fecha, datos.hora, datos.turno, datos.servicio, datos.duracion,
-          datos.nombre, datos.telefono, datos.email, datos.canal],
+          datos.nombre, datos.telefono, datos.email, datos.canal, valeId],
       );
       return { id: rows[0].id, ...datos };
     });

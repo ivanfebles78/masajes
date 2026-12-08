@@ -1,4 +1,13 @@
 // Utilidades compartidas por la web pública y el panel.
+import { idiomaValido, traducir } from './textos.js';
+
+/** Idioma de la página, tomado de <html lang>. El panel está siempre en español. */
+export const idioma = idiomaValido(document.documentElement.lang);
+
+/** Texto fijo en el idioma de la página. */
+export function t(clave, variables) {
+  return traducir(idioma, clave, variables);
+}
 
 export class ErrorApi extends Error {
   constructor(mensaje, status, campo) {
@@ -19,11 +28,11 @@ export async function api(ruta, { metodo = 'GET', cuerpo } = {}) {
       credentials: 'same-origin',
     });
   } catch {
-    throw new ErrorApi('No hay conexión. Comprueba tu red e inténtalo de nuevo.', 0);
+    throw new ErrorApi(t('error.conexion'), 0);
   }
   const json = await respuesta.json().catch(() => null);
   if (!respuesta.ok || !json?.ok) {
-    throw new ErrorApi(json?.error ?? 'Ha ocurrido un error. Inténtalo de nuevo.', respuesta.status, json?.campo);
+    throw new ErrorApi(json?.error ?? t('error.generico'), respuesta.status, json?.campo);
   }
   return json.data ?? null;
 }
@@ -46,19 +55,24 @@ export function el(etiqueta, atributos = {}, ...hijos) {
 }
 
 /**
- * Escribe el nombre del salón. Si es «PausatZen» lo compone como logotipo,
- * con la «t» destacada para que se lea Pausa+Zen.
+ * Escribe el nombre del salón. «PausatZen» se compone como logotipo: la «t»
+ * se dibuja como un «+» (los lectores de pantalla leen el nombre normal).
  */
 export function pintarNombre(nodo, nombre) {
   const esLogotipo = nombre.toLowerCase() === 'pausatzen';
   nodo.classList.toggle('es-logotipo', esLogotipo);
-  if (esLogotipo) nodo.replaceChildren('Pausa', el('span', { class: 'marca__t', text: 't' }), 'Zen');
-  else nodo.textContent = nombre;
+  if (!esLogotipo) {
+    nodo.textContent = nombre;
+    return;
+  }
+  nodo.replaceChildren(
+    el('span', { class: 'solo-lector', text: 'PausatZen' }),
+    el('span', { 'aria-hidden': 'true' }, 'Pausa', el('span', { class: 'marca__t', text: '+' }), 'Zen'));
 }
 
+// Nombres en español para el panel de administración.
 export const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const NOMBRE_TURNO = { manana: 'Mañana', mediodia: 'Mediodía', tarde: 'Tarde' };
-export const EN_TURNO = { manana: 'por la mañana', mediodia: 'al mediodía', tarde: 'por la tarde' };
 export const NOMBRE_CANAL = { email: 'Correo', whatsapp: 'WhatsApp', sms: 'SMS' };
 
 function aUTC(fecha) {
@@ -72,6 +86,7 @@ export function diaSemana(fecha) {
   return dia === 0 ? 7 : dia;
 }
 
+/** Fecha larga en español (panel de administración). */
 export function fechaLarga(fecha) {
   return new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })
     .format(aUTC(fecha));

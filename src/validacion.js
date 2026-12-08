@@ -3,6 +3,7 @@ import { CANALES, LIMITES, PRODUCTOS, TURNOS, buscarProducto, buscarServicio } f
 import { aMinutos, esFechaValida, esHoraValida } from './slots.js';
 import { enlaceIncrustable } from './medios.js';
 import { PRECIO_MAX_CENT, PRECIO_MIN_CENT } from './catalogo.js';
+import { IDIOMAS } from '../public/js/textos.js';
 
 export class ErrorValidacion extends Error {
   constructor(mensaje, campo = null) {
@@ -58,7 +59,50 @@ export function validarCita(cuerpo) {
   const hora = texto(cuerpo?.hora);
   if (!esHoraValida(hora)) throw new ErrorValidacion('La hora no es válida.', 'hora');
 
-  return { fecha, turno, servicio, duracion, hora, ...validarContacto(cuerpo, { obligatorio: true }) };
+  return {
+    fecha, turno, servicio, duracion, hora,
+    ...validarContacto(cuerpo, { obligatorio: true }),
+    vale: validarCodigoDeVale(cuerpo?.vale),
+  };
+}
+
+const RE_CODIGO_VALE = /^PZ-[A-Z2-9]{6}$/;
+
+/** Código de vale escrito por el cliente, normalizado; null si lo dejó en blanco. */
+function validarCodigoDeVale(valor) {
+  const limpio = texto(valor).toUpperCase().replace(/\s+/g, '');
+  if (!limpio) return null;
+  const codigo = limpio.startsWith('PZ-') ? limpio : `PZ-${limpio.replace(/^PZ/, '')}`;
+  if (!RE_CODIGO_VALE.test(codigo)) {
+    throw new ErrorValidacion('El código del vale no es correcto. Revísalo o déjalo en blanco.', 'vale');
+  }
+  return codigo;
+}
+
+const LIMITE_MENSAJE_VALE = 120;
+
+/** Solicitud de un vale regalo o de un bono para uno mismo. */
+export function validarVale(cuerpo) {
+  const producto = texto(cuerpo?.producto);
+  if (!buscarProducto(producto)) throw new ErrorValidacion('Ese producto no existe.', 'producto');
+  const { nombre, telefono, email } = validarContacto(cuerpo, { obligatorio: false });
+  if (!email) throw new ErrorValidacion('Necesitamos tu correo para enviarte el vale.', 'email');
+  const esRegalo = cuerpo?.es_regalo !== false;
+  const para = esRegalo ? texto(cuerpo?.para).replace(/\s+/g, ' ') : nombre;
+  if (para.length < LIMITES.NOMBRE_MIN || para.length > LIMITES.NOMBRE_MAX) {
+    throw new ErrorValidacion('Indica el nombre de quien lo va a disfrutar.', 'para');
+  }
+  const idioma = texto(cuerpo?.idioma);
+  return {
+    producto,
+    para,
+    mensaje: esRegalo ? texto(cuerpo?.mensaje).slice(0, LIMITE_MENSAJE_VALE) : '',
+    es_regalo: esRegalo,
+    nombre,
+    email,
+    telefono,
+    idioma: IDIOMAS.includes(idioma) ? idioma : 'es',
+  };
 }
 
 /** Nombre y datos de contacto de una cita. Desde el panel el contacto es opcional. */
@@ -192,7 +236,28 @@ export function validarSeccion(cuerpo) {
   if (contenido.length > LIMITES_SECCION.TEXTO) {
     throw new ErrorValidacion(`El contenido no puede pasar de ${LIMITES_SECCION.TEXTO} caracteres.`, 'texto');
   }
-  return { antetitulo, titulo, texto: contenido, ...validarMedio(cuerpo), visible: cuerpo?.visible !== false };
+  return {
+    antetitulo, titulo, texto: contenido, ...validarMedio(cuerpo), visible: cuerpo?.visible !== false,
+    traducciones: validarTraducciones(cuerpo?.traducciones),
+  };
+}
+
+/** Textos en inglés y euskera de una sección. Vacíos = se muestra el español. */
+function validarTraducciones(traducciones) {
+  const salida = {};
+  for (const idioma of ['en', 'eu']) {
+    const t = traducciones?.[idioma];
+    if (t === undefined || t === null) continue;
+    const antetitulo = texto(t.antetitulo);
+    const titulo = texto(t.titulo);
+    const contenido = textoLargo(t.texto);
+    if (antetitulo.length > LIMITES_SECCION.ANTETITULO || titulo.length > LIMITES_SECCION.TITULO
+      || contenido.length > LIMITES_SECCION.TEXTO) {
+      throw new ErrorValidacion('Una de las traducciones es demasiado larga.', 'traducciones');
+    }
+    salida[idioma] = { antetitulo, titulo, texto: contenido };
+  }
+  return salida;
 }
 
 export function validarOrden(cuerpo) {

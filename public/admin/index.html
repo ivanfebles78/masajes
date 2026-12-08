@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&text=PausatZen&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&text=PausatZen%2B&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/estilos.css">
   <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body class="admin">
   <main class="acceso" id="vista-acceso" hidden>
     <form class="acceso__caja" id="form-acceso" novalidate>
-      <span class="marca__sello" aria-hidden="true">指</span>
+      <span class="marca__hoja" aria-hidden="true"></span>
       <h1>Administración</h1>
       <p class="aviso" id="aviso-acceso" role="alert" hidden></p>
       <div class="campo">
@@ -33,10 +33,10 @@
 
   <div id="vista-panel" hidden>
     <header class="barra">
-      <p class="barra__titulo"><span class="marca__sello" aria-hidden="true">指</span> <span id="nombre-salon">Panel</span></p>
+      <p class="barra__titulo"><span class="marca__hoja" aria-hidden="true"></span> <span id="nombre-salon">Panel</span></p>
       <nav class="pestanas" role="tablist" aria-label="Secciones">
         <button role="tab" type="button" data-pestana="citas" aria-selected="true">Citas</button>
-        <button role="tab" type="button" data-pestana="pedidos" aria-selected="false">Pedidos</button>
+        <button role="tab" type="button" data-pestana="vales" aria-selected="false">Vales</button>
         <button role="tab" type="button" data-pestana="web" aria-selected="false">Web</button>
         <button role="tab" type="button" data-pestana="precios" aria-selected="false">Precios</button>
         <button role="tab" type="button" data-pestana="horario" aria-selected="false">Horario</button>
@@ -98,12 +98,12 @@
         <div id="lista-citas"></div>
       </section>
 
-      <section id="seccion-pedidos" role="tabpanel" hidden>
+      <section id="seccion-vales" role="tabpanel" hidden>
         <div class="titulo-seccion">
-          <h1>Pedidos</h1>
-          <p class="nota">Sesiones y bonos pagados online. Solo cuentan los que están en «Pagado».</p>
+          <h1>Vales regalo</h1>
+          <p class="nota">Cuando recibas el pago, pulsa «Marcar como pagado»: el vale queda listo para descargar y su código se puede usar al reservar.</p>
         </div>
-        <div id="lista-pedidos"></div>
+        <div id="lista-vales"></div>
       </section>
 
       <section id="seccion-web" role="tabpanel" hidden>
@@ -121,7 +121,7 @@
       <section id="seccion-precios" role="tabpanel" hidden>
         <div class="titulo-seccion">
           <h1>Precios</h1>
-          <p class="nota">Al guardar cambian en la web, en el carrito y en lo que se cobra online.</p>
+          <p class="nota">Al guardar cambian en la web y en el importe de los vales regalo que se pidan a partir de ese momento.</p>
         </div>
         <form id="form-precios" class="tarjeta">
           <div id="lista-precios"></div>

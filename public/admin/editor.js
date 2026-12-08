@@ -5,6 +5,7 @@ const $ = (id) => document.getElementById(id);
 const MB = 1024 * 1024;
 const MAX_FICHERO = 30 * MB;
 const SIN_MEDIO = Object.freeze({ tipo: '', url: '' });
+const IDIOMAS_EXTRA = Object.freeze([{ codigo: 'en', nombre: 'English' }, { codigo: 'eu', nombre: 'Euskara' }]);
 
 let ayuda = { intentar: async (f) => f(), avisar: () => {} };
 let abiertas = new Set(); // ids de las tarjetas desplegadas, para conservarlas al recargar
@@ -106,12 +107,26 @@ function camposDeSeccion(seccion) {
   texto.value = seccion.texto;
   const medio = selectorDeMedio({ tipo: seccion.media_tipo, url: seccion.media_url });
   const visible = el('input', { type: 'checkbox', checked: seccion.visible });
+  const traducciones = IDIOMAS_EXTRA.map(({ codigo, nombre }) => {
+    const previo = seccion.traducciones?.[codigo] ?? { antetitulo: '', titulo: '', texto: '' };
+    const ante = el('input', { id: id(`${codigo}-ante`), type: 'text', maxlength: '80', value: previo.antetitulo, lang: codigo });
+    const tit = el('input', { id: id(`${codigo}-titulo`), type: 'text', maxlength: '160', value: previo.titulo, lang: codigo });
+    const txt = el('textarea', { id: id(`${codigo}-texto`), rows: '7', maxlength: '6000', lang: codigo });
+    txt.value = previo.texto;
+    const nodo = el('details', { class: 'traduccion' },
+      el('summary', { text: `${nombre}${previo.titulo || previo.texto ? '' : ' (sin traducir: se muestra en español)'}` }),
+      el('div', { class: 'campo' }, el('label', { for: id(`${codigo}-ante`), text: 'Texto pequeño sobre el título' }), ante),
+      el('div', { class: 'campo' }, el('label', { for: id(`${codigo}-titulo`), text: 'Título' }), tit),
+      el('div', { class: 'campo' }, el('label', { for: id(`${codigo}-texto`), text: 'Contenido' }), txt));
+    return { codigo, nodo, leer: () => ({ antetitulo: ante.value, titulo: tit.value, texto: txt.value }) };
+  });
 
   const nodos = [
     el('div', { class: 'campo' }, el('label', { for: id('ante'), text: 'Texto pequeño sobre el título (opcional)' }), antetitulo),
     el('div', { class: 'campo' }, el('label', { for: id('titulo'), text: 'Título' }), titulo),
     el('div', { class: 'campo' }, el('label', { for: id('texto'), text: 'Contenido' }), texto),
     medio.nodo,
+    el('fieldset', { class: 'traducciones' }, el('legend', { text: 'Otros idiomas' }), traducciones.map((tr) => tr.nodo)),
     seccion.ocultable === false ? null : el('label', { class: 'casilla' }, visible, 'Visible en la web'),
   ];
   const leer = () => ({
@@ -121,6 +136,7 @@ function camposDeSeccion(seccion) {
     media_tipo: medio.valor().tipo,
     media_url: medio.valor().url,
     visible: seccion.ocultable === false ? true : visible.checked,
+    traducciones: Object.fromEntries(traducciones.map((tr) => [tr.codigo, tr.leer()])),
   });
   return { nodos, leer };
 }
@@ -252,5 +268,5 @@ async function guardarPrecios(evento) {
   const datos = await ayuda.intentar(() => api('/api/admin/precios', { metodo: 'PUT', cuerpo: { precios } }));
   if (!datos) return;
   $('lista-precios').replaceChildren(...datos.productos.map(filaPrecio));
-  ayuda.avisar('Precios guardados. Ya se ven en la web y son los que se cobran.');
+  ayuda.avisar('Precios guardados. Ya se ven en la web.');
 }

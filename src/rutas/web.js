@@ -5,6 +5,7 @@ import { listarSecciones } from '../secciones.js';
 import { leerProductos } from '../catalogo.js';
 import { infoDeMedio, leerTramo } from '../medios.js';
 import { renderPagina } from '../pagina.js';
+import { IDIOMAS, rutaDeIdioma } from '../../public/js/textos.js';
 
 const UN_ANO_S = 31_536_000;
 const RE_RANGO = /^bytes=(\d*)-(\d*)$/;
@@ -22,16 +23,19 @@ function tramoPedido(cabecera, total) {
   return inicio > fin || inicio >= total ? 'invalido' : { inicio, fin };
 }
 
-export function rutasWeb({ db }) {
+export function rutasWeb({ db, urlPublica }) {
   const router = Router();
 
-  router.get('/', async (_req, res) => {
-    const [ajustes, secciones, productos] = await Promise.all([
-      leerAjustes(db), listarSecciones(db), leerProductos(db),
-    ]);
-    res.set('Cache-Control', 'no-cache');
-    res.type('html').send(renderPagina({ ajustes, secciones, productos }));
-  });
+  // Una portada por idioma: «/» (español), «/en» y «/eu».
+  for (const idioma of IDIOMAS) {
+    router.get(rutaDeIdioma(idioma), async (req, res) => {
+      const [ajustes, secciones, productos] = await Promise.all([
+        leerAjustes(db), listarSecciones(db, idioma), leerProductos(db),
+      ]);
+      res.set('Cache-Control', 'no-cache');
+      res.type('html').send(renderPagina({ ajustes, secciones, productos, idioma, urlBase: urlPublica(req) }));
+    });
+  }
 
   router.get('/medios/:id', async (req, res, next) => {
     if (!/^\d{1,9}$/.test(req.params.id)) return next();

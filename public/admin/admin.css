@@ -215,3 +215,15 @@
   .dos-columnas { grid-template-columns: 1fr; }
   .barra .boton { margin-left: 0; }
 }
+
+/* Traducciones en el editor y acciones de los vales */
+.traducciones { margin: 1.1rem 0 0; padding: 0.6rem 1rem; border: 1px solid var(--linea); }
+.traducciones legend { padding: 0 0.4rem; }
+.traduccion { border-top: 1px solid var(--linea); padding: 0.5rem 0; }
+.traduccion:first-of-type { border-top: 0; }
+.traduccion > summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; padding: 0.3rem 0; }
+.pedido__acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; margin-top: 0.4rem; }
+.pedido__acciones a { text-decoration: none; }
+.boton-mini--ok { color: #3a4a2c; }
+.boton-mini--ok:hover { background: var(--musgo); border-color: var(--musgo); color: var(--blanco-roto); }
+.barra__titulo .marca__hoja { background-color: var(--papel); }

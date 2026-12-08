@@ -149,5 +149,32 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     });
   }
 
-  return { enviarConfirmacion, enviarPedido };
+  /** Aviso al comprador de que su vale ya tiene el pago confirmado y se puede descargar. */
+  function enviarVale(vale, ajustes, urlBase) {
+    const enlace = `${urlBase}/vale?t=${vale.token}`;
+    const texto = [
+      `Hola ${vale.comprador_nombre}, hemos confirmado el pago de tu vale en ${ajustes.nombre_salon}.`,
+      `Código: ${vale.codigo}. Válido hasta el ${vale.valido_hasta.split('-').reverse().join('/')}.`,
+      `Descárgalo aquí: ${enlace}`,
+      'Para reservar, basta con escribir el código al pedir la cita en la web.',
+    ].join('\n');
+    const e = escaparHtml;
+    const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f4efe6;font-family:Georgia,serif;color:#1c1a17">
+<div style="max-width:520px;margin:0 auto;padding:40px 28px">
+  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#c8371f">${e(ajustes.nombre_salon)}</p>
+  <h1 style="margin:12px 0 24px;font-size:28px;font-weight:normal">Tu vale está listo</h1>
+  <p style="margin:0 0 16px;font-size:16px">Hola ${e(vale.comprador_nombre)}, hemos confirmado el pago. El código del vale es <strong>${e(vale.codigo)}</strong>.</p>
+  <p style="margin:0 0 16px;font-size:16px"><a href="${e(enlace)}" style="color:#c8371f">Descargar el vale</a></p>
+  <p style="margin:0;font-size:15px;color:#6b645a">Para reservar, basta con escribir el código al pedir la cita en la web.</p>
+</div></body></html>`;
+    return mandarCorreo({
+      destino: vale.comprador_email,
+      asunto: `Tu vale ${vale.codigo} está listo`,
+      html,
+      texto,
+      ref: `vale ${vale.id}`,
+    });
+  }
+
+  return { enviarConfirmacion, enviarPedido, enviarVale };
 }

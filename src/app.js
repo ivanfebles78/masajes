@@ -8,6 +8,7 @@ import { rutasPublicas } from './rutas/publicas.js';
 import { rutasAdmin } from './rutas/admin.js';
 import { rutasTienda, rutaWebhook } from './rutas/tienda.js';
 import { rutasWeb } from './rutas/web.js';
+import { rutasVales } from './rutas/vales.js';
 import { crearPagos } from './pagos.js';
 
 const DIR_PUBLICO = fileURLToPath(new URL('../public', import.meta.url));
@@ -67,13 +68,14 @@ export function crearApp({
   app.use('/api/admin', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, rutasAdmin({ db, ahora, limitar, notificador }));
+  }, rutasAdmin({ db, ahora, limitar, notificador, urlPublica }));
   app.use('/api', rutasPublicas({ db, notificador, ahora, limitar, pagos }));
   app.use('/api', rutasTienda({ db, pagos, notificador, limitar, urlPublica }));
+  app.use('/api', rutasVales({ db, limitar }));
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'No encontrado.' }));
 
   // La portada se genera con las secciones guardadas; el resto son ficheros.
-  app.use(rutasWeb({ db }));
+  app.use(rutasWeb({ db, urlPublica }));
 
   // Sin caché larga: los ficheros no llevan huella y deben ir a la par que la API.
   app.use(express.static(DIR_PUBLICO, { extensions: ['html'], maxAge: 0 }));

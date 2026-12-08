@@ -1,7 +1,9 @@
-// Secciones editables de la web: lectura, alta, cambios, borrado y orden.
-import { SECCIONES_INICIALES, SIEMPRE_VISIBLES } from './secciones-iniciales.js';
+// Secciones editables de la web: lectura (en cualquier idioma), alta, cambios, borrado y orden.
+import { SECCIONES_INICIALES, SIEMPRE_VISIBLES, TRADUCCIONES_INICIALES } from './secciones-iniciales.js';
 
 const CAMPOS = 'id, clave, tipo, dentro_de, antetitulo, titulo, texto, media_tipo, media_url, posicion, visible';
+const ORDEN = "(tipo = 'portada') DESC, posicion, id";
+export const IDIOMAS_TRADUCIBLES = Object.freeze(['en', 'eu']);
 
 export class ErrorSeccion extends Error {
   constructor(mensaje, status = 400) {
@@ -10,10 +12,35 @@ export class ErrorSeccion extends Error {
   }
 }
 
-/** Siembra el contenido inicial la primera vez (tabla vacía). */
+/** Ejecuta `tarea` una sola vez en la vida de la base de datos, anotándolo en `ajustes`. */
+async function unaVez(db, marca, tarea) {
+  await db.transaccion(async (tx) => {
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [marca]);
+    const hecha = await tx.query('SELECT 1 FROM ajustes WHERE clave = $1', [marca]);
+    if (hecha.rows.length > 0) return;
+    await tarea(tx);
+    await tx.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
+  });
+}
+
+async function guardarTraduccion(tx, seccionId, idioma, { antetitulo, titulo, texto }) {
+  if (!antetitulo && !titulo && !texto) {
+    await tx.query('DELETE FROM secciones_i18n WHERE seccion_id = $1 AND idioma = $2', [seccionId, idioma]);
+    return;
+  }
+  await tx.query(
+    `INSERT INTO secciones_i18n (seccion_id, idioma, antetitulo, titulo, texto) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (seccion_id, idioma)
+     DO UPDATE SET antetitulo = EXCLUDED.antetitulo, titulo = EXCLUDED.titulo, texto = EXCLUDED.texto`,
+    [seccionId, idioma, antetitulo, titulo, texto],
+  );
+}
+
+/** Siembra el contenido inicial la primera vez (tabla vacía) y aplica los cambios de versiones posteriores. */
 export async function sembrarSecciones(db) {
   // En una transacción: si el arranque se corta a medias no queda una web incompleta.
   await db.transaccion(async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext('sembrar_secciones'))");
     const hay = await tx.query('SELECT 1 FROM secciones LIMIT 1');
     if (hay.rows.length > 0) return;
     for (const [indice, s] of SECCIONES_INICIALES.entries()) {
@@ -24,14 +51,58 @@ export async function sembrarSecciones(db) {
       );
     }
   });
+
+  // La sección de ventosas se retiró de la web, y el texto de regalo ya no habla del carrito.
+  await unaVez(db, 'migracion_sin_ventosas', async (tx) => {
+    await tx.query("DELETE FROM secciones WHERE clave = 'ventosas'");
+    const nuevo = SECCIONES_INICIALES.find((s) => s.clave === 'masajes').texto;
+    await tx.query(
+      "UPDATE secciones SET texto = $1 WHERE clave = 'masajes' AND texto LIKE '%añádelo al carrito%'",
+      [nuevo],
+    );
+  });
+
+  await unaVez(db, 'traducciones_iniciales', async (tx) => {
+    const { rows } = await tx.query('SELECT id, clave FROM secciones WHERE clave IS NOT NULL');
+    for (const { id, clave } of rows) {
+      for (const idioma of IDIOMAS_TRADUCIBLES) {
+        const traduccion = TRADUCCIONES_INICIALES[clave]?.[idioma];
+        if (traduccion) await guardarTraduccion(tx, id, idioma, traduccion);
+      }
+    }
+  });
 }
 
-/** Todas las secciones, en el orden en que se muestran (la portada, siempre primera). */
-export async function listarSecciones(db) {
+/**
+ * Secciones en el orden en que se muestran (la portada, siempre primera), con
+ * los textos en el idioma pedido. Lo que no esté traducido sale en español.
+ */
+export async function listarSecciones(db, idioma = 'es') {
+  if (!IDIOMAS_TRADUCIBLES.includes(idioma)) {
+    const { rows } = await db.query(`SELECT ${CAMPOS} FROM secciones ORDER BY ${ORDEN}`);
+    return rows;
+  }
   const { rows } = await db.query(
-    `SELECT ${CAMPOS} FROM secciones ORDER BY (tipo = 'portada') DESC, posicion, id`,
+    `SELECT s.id, s.clave, s.tipo, s.dentro_de, s.media_tipo, s.media_url, s.posicion, s.visible,
+            COALESCE(NULLIF(t.antetitulo, ''), s.antetitulo) AS antetitulo,
+            COALESCE(NULLIF(t.titulo, ''), s.titulo) AS titulo,
+            COALESCE(NULLIF(t.texto, ''), s.texto) AS texto
+     FROM secciones s
+     LEFT JOIN secciones_i18n t ON t.seccion_id = s.id AND t.idioma = $1
+     ORDER BY (s.tipo = 'portada') DESC, s.posicion, s.id`,
+    [idioma],
   );
   return rows;
+}
+
+/** Traducciones guardadas, por sección: { [seccionId]: { en: {...}, eu: {...} } }. */
+export async function traduccionesDeSecciones(db) {
+  const { rows } = await db.query('SELECT seccion_id, idioma, antetitulo, titulo, texto FROM secciones_i18n');
+  const porSeccion = {};
+  for (const { seccion_id: id, idioma, ...textos } of rows) {
+    porSeccion[id] = { ...(porSeccion[id] ?? {}), [idioma]: textos };
+  }
+  return porSeccion;
 }
 
 async function buscar(db, id) {
@@ -48,10 +119,14 @@ async function numerar(tx, ids) {
 }
 
 async function idsPrincipales(tx) {
-  const { rows } = await tx.query(
-    "SELECT id FROM secciones WHERE dentro_de IS NULL ORDER BY (tipo = 'portada') DESC, posicion, id",
-  );
+  const { rows } = await tx.query(`SELECT id FROM secciones WHERE dentro_de IS NULL ORDER BY ${ORDEN}`);
   return rows.map((r) => r.id);
+}
+
+async function guardarTraducciones(tx, id, traducciones) {
+  for (const idioma of IDIOMAS_TRADUCIBLES) {
+    if (traducciones?.[idioma]) await guardarTraduccion(tx, id, idioma, traducciones[idioma]);
+  }
 }
 
 /**
@@ -66,6 +141,7 @@ export async function crearSeccion(db, datos, despuesDe = null) {
       [datos.antetitulo, datos.titulo, datos.texto, datos.media_tipo, datos.media_url, datos.visible],
     );
     const nuevo = rows[0].id;
+    await guardarTraducciones(tx, nuevo, datos.traducciones);
     const resto = (await idsPrincipales(tx)).filter((id) => id !== nuevo);
     const indice = resto.indexOf(despuesDe);
     const orden = indice === -1 ? [...resto, nuevo] : [...resto.slice(0, indice + 1), nuevo, ...resto.slice(indice + 1)];
@@ -77,11 +153,14 @@ export async function crearSeccion(db, datos, despuesDe = null) {
 export async function actualizarSeccion(db, id, datos) {
   const actual = await buscar(db, id);
   const visible = SIEMPRE_VISIBLES.includes(actual.tipo) ? true : datos.visible;
-  await db.query(
-    `UPDATE secciones SET antetitulo = $1, titulo = $2, texto = $3, media_tipo = $4, media_url = $5, visible = $6
-     WHERE id = $7`,
-    [datos.antetitulo, datos.titulo, datos.texto, datos.media_tipo, datos.media_url, visible, id],
-  );
+  await db.transaccion(async (tx) => {
+    await tx.query(
+      `UPDATE secciones SET antetitulo = $1, titulo = $2, texto = $3, media_tipo = $4, media_url = $5, visible = $6
+       WHERE id = $7`,
+      [datos.antetitulo, datos.titulo, datos.texto, datos.media_tipo, datos.media_url, visible, id],
+    );
+    await guardarTraducciones(tx, id, datos.traducciones);
+  });
 }
 
 export async function borrarSeccion(db, id) {

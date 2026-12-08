@@ -130,3 +130,40 @@ ALTER TABLE dias_bloqueados ADD CONSTRAINT dias_bloqueados_turno_check
 ALTER TABLE citas DROP CONSTRAINT IF EXISTS citas_turno_check;
 ALTER TABLE citas ADD CONSTRAINT citas_turno_check
   CHECK (turno IN ('manana', 'mediodia', 'tarde'));
+
+-- Traducciones de las secciones (inglés y euskera). Lo que falte se muestra en español.
+CREATE TABLE IF NOT EXISTS secciones_i18n (
+  seccion_id  INTEGER NOT NULL REFERENCES secciones (id) ON DELETE CASCADE,
+  idioma      TEXT NOT NULL CHECK (idioma IN ('en', 'eu')),
+  antetitulo  TEXT NOT NULL DEFAULT '',
+  titulo      TEXT NOT NULL DEFAULT '',
+  texto       TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (seccion_id, idioma)
+);
+
+-- Vales regalo y bonos. `token` es el secreto del enlace del comprador;
+-- `codigo` es lo que se escribe al reservar.
+CREATE TABLE IF NOT EXISTS vales (
+  id                  SERIAL PRIMARY KEY,
+  codigo              TEXT NOT NULL UNIQUE,
+  token               TEXT NOT NULL UNIQUE,
+  producto_id         TEXT NOT NULL,
+  servicio            TEXT NOT NULL,
+  duracion_min        INTEGER NOT NULL,
+  sesiones            INTEGER NOT NULL CHECK (sesiones BETWEEN 1 AND 20),
+  precio_cent         INTEGER NOT NULL CHECK (precio_cent > 0),
+  para                TEXT NOT NULL,
+  mensaje             TEXT NOT NULL DEFAULT '',
+  es_regalo           BOOLEAN NOT NULL DEFAULT TRUE,
+  comprador_nombre    TEXT NOT NULL,
+  comprador_email     TEXT NOT NULL,
+  comprador_telefono  TEXT,
+  idioma              TEXT NOT NULL DEFAULT 'es',
+  estado              TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagado', 'cancelado')),
+  creado_en           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  pagado_en           TIMESTAMPTZ,
+  valido_hasta        DATE
+);
+
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS vale_id INTEGER REFERENCES vales (id);
+CREATE INDEX IF NOT EXISTS citas_vale ON citas (vale_id) WHERE vale_id IS NOT NULL;

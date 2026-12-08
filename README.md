@@ -12,10 +12,17 @@ administración. Node 20+ · Express 5 · PostgreSQL · sin paso de compilación
   borrarlas. Las fotos y los vídeos subidos se guardan en la base de datos.
 - **Precios editables**: `/admin/` → Precios. Cambian en la web, en el carrito
   y en lo que se cobra.
-- **Tienda con carrito**: sesiones sueltas y bonos con los precios del programa
-  (productos en `src/config.js`, precios en el panel), opción de regalo y pago con tarjeta en la
-  página alojada de Stripe. El pedido solo pasa a «pagado» cuando Stripe lo
-  confirma (aviso firmado o consulta directa al volver a la web).
+- **Tres idiomas**: español (`/`), inglés (`/en`) y euskera (`/eu`). Los textos
+  fijos están en `public/js/textos.js`; el contenido de cada sección se traduce
+  desde el panel (lo que falte se muestra en español).
+- **Regalar o reservar**: el botón «Elegir» de cada tarifa ofrece regalarlo (se
+  crea un vale regalo) o ir al agendador. Los bonos se regalan o se compran
+  para uno mismo.
+- **Vales regalo**: nacen pendientes de pago; cuando el administrador marca el
+  pago en `/admin/` → Vales, el comprador puede descargar el vale (imagen con
+  el nombre de quien lo disfruta) y su código sirve, de forma opcional, al
+  reservar. Un bono admite tantas reservas como sesiones. Validez: 6 meses
+  (`MESES_VALIDEZ` en `src/vales.js`). El cobro por Bizum está pendiente de decidir.
 - **Reserva en 5 pasos**: masaje → día → turno (mañana/tarde) → hora → datos.
   El cliente nunca ve la ocupación de un día entero: solo los huecos del turno
   que pide. Si no quedan, se le ofrece el otro turno u otro día.

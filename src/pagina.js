@@ -1,10 +1,11 @@
-// Genera la portada de la web a partir de las secciones guardadas.
+// Genera la portada de la web, en el idioma pedido, a partir de las secciones guardadas.
 import { readFileSync } from 'node:fs';
 import { enLinea, esc, rico, sinMarcas } from './texto.js';
+import { IDIOMAS, NOMBRE_IDIOMA, rutaDeIdioma, traducir } from '../public/js/textos.js';
 
 const leer = (nombre) => readFileSync(new URL(`./plantillas/${nombre}`, import.meta.url), 'utf8');
 const PANEL_RESERVA = leer('reserva.html');
-const CARRITO = leer('carrito.html');
+const DIALOGO_ELEGIR = leer('elegir.html');
 
 const NUMERALES = ['一', '二', '三', '四', '五', '六'];
 // «55 €» si el importe es redondo; «62,50 €» si lleva céntimos.
@@ -14,6 +15,11 @@ const formatoEuros = (decimales) => new Intl.NumberFormat('es-ES', {
 const EUROS_REDONDOS = formatoEuros(0);
 const EUROS_CON_CENTIMOS = formatoEuros(2);
 const euros = (centimos) => (centimos % 100 === 0 ? EUROS_REDONDOS : EUROS_CON_CENTIMOS).format(centimos / 100);
+
+/** Sustituye las marcas {{clave}} de una plantilla por su texto en el idioma pedido. */
+function rellenar(plantilla, idioma) {
+  return plantilla.replace(/\{\{([\w.-]+)\}\}/g, (_, clave) => esc(traducir(idioma, clave)));
+}
 
 const ancla = (s) => s.clave ?? `seccion-${s.id}`;
 const antetitulo = (s, clase = 'antetitulo') => (s.antetitulo ? `<p class="${clase}">${esc(s.antetitulo)}</p>` : '');
@@ -40,15 +46,15 @@ function medio(s, clase, { decorativo = false, prioritario = false } = {}) {
   return '';
 }
 
-function portada(s) {
+function portada(s, { t }) {
   return `<section class="portada" id="${ancla(s)}" aria-labelledby="titulo-portada">
   <div class="portada__texto">
     ${antetitulo(s)}
     <h1 id="titulo-portada">${enLinea(s.titulo)}</h1>
     <div class="portada__entrada">${rico(s.texto)}</div>
     <div class="portada__acciones">
-      <a class="boton boton--bermellon" href="#reservar">Reservar cita</a>
-      <a class="enlace-flecha" href="#masajes">Ver los masajes</a>
+      <a class="boton boton--bermellon" href="#reservar">${t('portada.reservar')}</a>
+      <a class="enlace-flecha" href="#masajes">${t('portada.ver')}</a>
     </div>
   </div>
   <div class="portada__arte">
@@ -63,15 +69,20 @@ function portada(s) {
 </section>`;
 }
 
-function tarifas(servicio, productos) {
+function tarifas(servicio, { productos, t, idioma }) {
   const filas = productos.filter((p) => p.servicio === servicio).map((p) => {
-    const nombre = p.nombre.split(' · ').slice(1).join(' · ');
-    return `<li class="tarifa"><div class="tarifa__texto"><span class="tarifa__nombre">${esc(nombre.charAt(0).toUpperCase() + nombre.slice(1))}</span></div><span class="tarifa__precio">${esc(euros(p.precio_cent))}</span></li>`;
+    const nombre = t(`producto.${p.id}`);
+    const nota = p.nota ? `<small>${t(`nota.${p.id}`)}</small>` : '';
+    return `<li class="tarifa">
+      <div class="tarifa__texto"><span class="tarifa__nombre">${nombre}</span>${nota}</div>
+      <span class="tarifa__precio">${esc(euros(p.precio_cent))}</span>
+      <button type="button" class="tarifa__anadir" data-producto="${esc(p.id)}" aria-label="${t('tarifa.elegir')}: ${nombre}">${t('tarifa.elegir')}</button>
+    </li>`;
   }).join('');
-  return `<ul class="tarifas" data-tarifas="${esc(servicio)}">${filas}</ul>`;
+  return `<ul class="tarifas" aria-label="${t('tarifas.de', { servicio: traducir(idioma, `servicio.${servicio}`) })}">${filas}</ul>`;
 }
 
-function ficha(s, indice, productos) {
+function ficha(s, indice, contexto) {
   const servicio = s.clave.replace('ficha-', '');
   return `<article class="ficha ${indice % 2 === 0 ? 'ficha--grande' : 'ficha--desplazada'}" id="${ancla(s)}">
   ${medio(s, 'ficha__foto')}
@@ -79,11 +90,11 @@ function ficha(s, indice, productos) {
   <h3>${enLinea(s.titulo)}</h3>
   ${antetitulo(s, 'ficha__duracion')}
   ${rico(s.texto)}
-  ${tarifas(servicio, productos)}
+  ${tarifas(servicio, contexto)}
 </article>`;
 }
 
-function masajes(s, { hijas, productos }) {
+function masajes(s, contexto) {
   const regalo = s.texto.trim()
     ? `<div class="masajes__regalo"><span aria-hidden="true">贈</span><div>${rico(s.texto)}</div></div>`
     : '';
@@ -91,7 +102,7 @@ function masajes(s, { hijas, productos }) {
   ${antetitulo(s)}
   <h2 id="titulo-masajes">${enLinea(s.titulo)}</h2>
   <div class="masajes__rejilla">
-    ${hijas.map((h, i) => ficha(h, i, productos)).join('\n')}
+    ${contexto.hijas.map((h, i) => ficha(h, i, contexto)).join('\n')}
   </div>
   ${regalo}
 </section>`;
@@ -120,14 +131,14 @@ function franja(s) {
 </figure>`;
 }
 
-function reserva(s) {
+function reserva(s, { idioma }) {
   return `<section class="reserva" id="reservar" aria-labelledby="titulo-reserva">
   <div class="reserva__cabecera">
     ${antetitulo(s, 'antetitulo antetitulo--claro')}
     <h2 id="titulo-reserva">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
   </div>
-  ${PANEL_RESERVA}
+${rellenar(PANEL_RESERVA, idioma)}
 </section>`;
 }
 
@@ -159,8 +170,8 @@ function horario(s, { ajustes }) {
     ${antetitulo(s)}
     <h2 id="titulo-horario">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
-    <p class="horario__direccion" data-direccion>${esc(ajustes.direccion)}</p>
-    <p class="horario__telefono" data-telefono${ajustes.telefono_salon ? '' : ' hidden'}>${esc(ajustes.telefono_salon)}</p>
+    <p class="horario__direccion">${esc(ajustes.direccion)}</p>
+    <p class="horario__telefono"${ajustes.telefono_salon ? '' : ' hidden'}>${esc(ajustes.telefono_salon)}</p>
   </div>
   <dl class="horario__tabla" id="tabla-horario"></dl>
 </section>`;
@@ -168,68 +179,79 @@ function horario(s, { ajustes }) {
 
 const PLANTILLAS = { portada, masajes, libre, franja, reserva, contacto, horario };
 
-function logotipo(nombre) {
+/** Nombre del salón. «PausatZen» se compone como logotipo: la «t» se dibuja como un «+». */
+export function logotipo(nombre) {
   return nombre.toLowerCase() === 'pausatzen'
-    ? '<span class="es-logotipo" data-salon>Pausa<span class="marca__t">t</span>Zen</span>'
-    : `<span data-salon>${esc(nombre)}</span>`;
+    ? '<span class="es-logotipo"><span class="solo-lector">PausatZen</span><span aria-hidden="true">Pausa<span class="marca__t">+</span>Zen</span></span>'
+    : `<span>${esc(nombre)}</span>`;
 }
 
-function navegacion(visibles) {
+function navegacion(visibles, t) {
   const hay = (clave) => visibles.some((s) => s.clave === clave);
   return [
-    hay('masajes') ? '<a href="#masajes">Masajes</a>' : '',
-    hay('politica') ? '<a href="#politica">Reservas</a>' : '',
-    hay('horario') ? '<a href="#horario">Horario</a>' : '',
+    hay('masajes') ? `<a href="#masajes">${t('nav.masajes')}</a>` : '',
+    hay('politica') ? `<a href="#politica">${t('nav.reservas')}</a>` : '',
+    hay('horario') ? `<a href="#horario">${t('nav.horario')}</a>` : '',
   ].join('\n      ');
 }
 
+function selectorDeIdioma(idioma, t) {
+  const enlaces = IDIOMAS.map((codigo) => (
+    `<a href="${rutaDeIdioma(codigo)}" lang="${codigo}" hreflang="${codigo}" title="${esc(NOMBRE_IDIOMA[codigo])}"${codigo === idioma ? ' aria-current="true"' : ''}>${codigo.toUpperCase()}</a>`
+  )).join('');
+  return `<div class="idiomas" role="group" aria-label="${t('nav.idioma')}">${enlaces}</div>`;
+}
+
 /**
- * @param {{ ajustes: object, secciones: object[], productos: object[] }} datos
+ * @param {{ ajustes: object, secciones: object[], productos: object[], idioma?: string, urlBase?: string }} datos
  * @returns {string} documento HTML completo
  */
-export function renderPagina({ ajustes, secciones, productos }) {
+export function renderPagina({ ajustes, secciones, productos, idioma = 'es', urlBase = '' }) {
+  const t = (clave, variables) => esc(traducir(idioma, clave, variables));
   const visibles = secciones.filter((s) => s.visible);
   const principales = visibles.filter((s) => s.dentro_de === null);
   const cuerpo = principales.map((s) => {
     const hijas = visibles.filter((h) => h.dentro_de === s.clave && s.clave !== null);
-    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes });
+    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t });
   }).join('\n\n');
 
   const principal = principales.find((s) => s.tipo === 'portada');
   const precarga = principal?.media_tipo === 'imagen'
     ? `<link rel="preload" as="image" href="${esc(principal.media_url)}" fetchpriority="high">`
     : '';
+  const alternativas = IDIOMAS.map((codigo) => (
+    `<link rel="alternate" hreflang="${codigo}" href="${esc(urlBase)}${rutaDeIdioma(codigo)}">`
+  )).join('\n  ');
   const marca = logotipo(ajustes.nombre_salon);
 
   return `<!doctype html>
-<html lang="es">
+<html lang="${idioma}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${esc(ajustes.nombre_salon)} · Shiatsu Zen y masaje en Estella</title>
-  <meta name="description" content="${esc(ajustes.nombre_salon)}: Shiatsu Zen y masaje en camilla en Estella-Lizarra. Reserva tu cita online en un minuto: elige día, turno y hora.">
+  <title>${t('meta.titulo', { nombre: ajustes.nombre_salon })}</title>
+  <meta name="description" content="${t('meta.descripcion', { nombre: ajustes.nombre_salon })}">
+  ${alternativas}
+  <link rel="icon" type="image/png" href="/img/ginkgo-peq.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&text=PausatZen&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;600&text=PausatZen%2B&display=swap" rel="stylesheet">
   ${precarga}
   <link rel="stylesheet" href="/css/estilos.css">
 </head>
 <body>
-  <a class="salto" href="#reservar">Ir a la reserva</a>
+  <a class="salto" href="#reservar">${t('nav.saltar')}</a>
 
   <header class="cabecera">
-    <a class="marca" href="/" aria-label="Inicio">
-      <span class="marca__sello" aria-hidden="true">指</span>
+    <a class="marca" href="${rutaDeIdioma(idioma)}" aria-label="${t('nav.inicio')}">
+      <span class="marca__hoja" aria-hidden="true"></span>
       <span class="marca__nombre">${marca}</span>
     </a>
-    <nav aria-label="Navegación principal">
-      ${navegacion(visibles)}
-      <button type="button" class="boton-carrito" id="abrir-carrito" aria-label="Carrito: 0 productos">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8h14l-1.2 11H6.2L5 8Zm4 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-        <span id="carrito-contador">0</span>
-      </button>
-      <a class="boton boton--tinta" href="#reservar">Reservar</a>
+    <nav aria-label="${t('nav.principal')}">
+      ${navegacion(visibles, t)}
+      ${selectorDeIdioma(idioma, t)}
+      <a class="boton boton--tinta" href="#reservar">${t('nav.reservar')}</a>
     </nav>
   </header>
 
@@ -239,13 +261,13 @@ ${cuerpo}
 
   <footer class="pie">
     <p>${marca} · Estella</p>
-    <a href="/admin/">Acceso administración</a>
+    <a href="/admin/">${t('pie.admin')}</a>
   </footer>
 
-${CARRITO}
+${rellenar(DIALOGO_ELEGIR, idioma)}
 
   <script type="module" src="/js/reserva.js"></script>
-  <script type="module" src="/js/carrito.js"></script>
+  <script type="module" src="/js/elegir.js"></script>
 </body>
 </html>
 `;
