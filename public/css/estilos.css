@@ -515,7 +515,10 @@ em { font-style: normal; color: var(--bermellon); }
 .idiomas a { padding: 0.5rem 0.65rem; font: 700 0.78rem/1 var(--sans); letter-spacing: 0.06em; text-decoration: none; color: var(--tinta-suave); transition: background-color var(--rapido), color var(--rapido); }
 .idiomas a:hover { background: var(--papel-hondo); color: var(--tinta); }
 .idiomas a[aria-current='true'] { background: var(--tinta); color: var(--papel); }
-.cabecera nav .idiomas a { display: inline-block; }
+.cabecera nav .idiomas a { display: inline-flex; align-items: center; gap: 0.35rem; }
+.bandera { flex: none; width: 1.3rem; height: 0.9rem; border-radius: 2px; box-shadow: 0 0 0 1px rgba(29, 27, 24, 0.18); }
+.idiomas a:not([aria-current='true']) .bandera { opacity: 0.75; transition: opacity var(--rapido); }
+.idiomas a:hover .bandera { opacity: 1; }
 
 /* ---------- Diálogo «regalar o reservar» ---------- */
 .elegir {
@@ -540,5 +543,8 @@ em { font-style: normal; color: var(--bermellon); }
 
 @media (max-width: 520px) {
   .marca__hoja { width: 1.9rem; height: 2.1rem; }
-  .idiomas a { padding: 0.5rem 0.5rem; }
+  .idiomas a { padding: 0.45rem 0.4rem; }
+  .cabecera nav .idiomas a { gap: 0.25rem; }
+  .idiomas a span { display: none; }
+  .bandera { width: 1.45rem; height: 1rem; }
 }

@@ -195,9 +195,27 @@ function navegacion(visibles, t) {
   ].join('\n      ');
 }
 
+// Banderas del selector de idioma, dibujadas en SVG (sin ficheros ni peticiones extra).
+const svgBandera = (caja, contenido) => (
+  `<svg class="bandera" viewBox="${caja}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${contenido}</svg>`
+);
+const BANDERAS = Object.freeze({
+  es: svgBandera('0 0 30 20', '<path fill="#AA151B" d="M0 0h30v20H0z"/><path fill="#F1BF00" d="M0 5h30v10H0z"/>'),
+  en: svgBandera('0 0 60 30', '<clipPath id="uk-marco"><path d="M0 0v30h60V0z"/></clipPath>'
+    + '<clipPath id="uk-aspas"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>'
+    + '<g clip-path="url(#uk-marco)"><path fill="#012169" d="M0 0v30h60V0z"/>'
+    + '<path stroke="#fff" stroke-width="6" d="M0 0l60 30M60 0L0 30"/>'
+    + '<path stroke="#C8102E" stroke-width="4" clip-path="url(#uk-aspas)" d="M0 0l60 30M60 0L0 30"/>'
+    + '<path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/>'
+    + '<path stroke="#C8102E" stroke-width="6" d="M30 0v30M0 15h60"/></g>'),
+  eu: svgBandera('0 0 50 28', '<path fill="#D52B1E" d="M0 0h50v28H0z"/>'
+    + '<path stroke="#009B48" stroke-width="4.3" d="M0 0l50 28M50 0L0 28"/>'
+    + '<path stroke="#fff" stroke-width="4.3" d="M25 0v28M0 14h50"/>'),
+});
+
 function selectorDeIdioma(idioma, t) {
   const enlaces = IDIOMAS.map((codigo) => (
-    `<a href="${rutaDeIdioma(codigo)}" lang="${codigo}" hreflang="${codigo}" title="${esc(NOMBRE_IDIOMA[codigo])}"${codigo === idioma ? ' aria-current="true"' : ''}>${codigo.toUpperCase()}</a>`
+    `<a href="${rutaDeIdioma(codigo)}" lang="${codigo}" hreflang="${codigo}" title="${esc(NOMBRE_IDIOMA[codigo])}"${codigo === idioma ? ' aria-current="true"' : ''}>${BANDERAS[codigo]}<span>${codigo.toUpperCase()}</span></a>`
   )).join('');
   return `<div class="idiomas" role="group" aria-label="${t('nav.idioma')}">${enlaces}</div>`;
 }
