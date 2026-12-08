@@ -277,7 +277,7 @@ test('con el pago online activo, pedir un vale abre el pago por Bizum y guarda l
   assert.equal(url, `https://checkout.stripe.test/pagar/${sesion.id}`);
   const { parametros } = sesion;
   assert.equal(parametros.mode, 'payment');
-  assert.deepEqual(parametros.payment_method_types, ['bizum']);
+  assert.deepEqual(parametros.allowed_payment_method_types, ['bizum']);
   assert.equal(parametros.customer_email, 'ana@ejemplo.test');
   // El importe lo pone el servidor con el precio del catálogo.
   assert.deepEqual(parametros.line_items.map((l) => [l.quantity, l.price_data.unit_amount, l.price_data.currency]), [[1, 5500, 'eur']]);
@@ -300,7 +300,7 @@ test('con el pago online activo, pedir un vale abre el pago por Bizum y guarda l
 test('un vale pedido solo con teléfono abre el pago sin correo de cliente', async () => {
   const { sesion, token } = await valeConPagoAbierto({ email: '', telefono: '612 111 222' });
   assert.ok(!('customer_email' in sesion.parametros));
-  assert.deepEqual(sesion.parametros.payment_method_types, ['bizum']);
+  assert.deepEqual(sesion.parametros.allowed_payment_method_types, ['bizum']);
   assert.equal((await valeEnBD(token)).stripe_sesion, sesion.id);
 });
 
@@ -398,7 +398,7 @@ test('volver a pagar cierra la sesión anterior y abre otra', async () => {
   assert.equal(r.json.data.url, `https://checkout.stripe.test/pagar/${segunda.id}`);
   assert.ok(caducadas.includes(primera.id));
   assert.ok(!caducadas.includes(segunda.id));
-  assert.deepEqual(segunda.parametros.payment_method_types, ['bizum']);
+  assert.deepEqual(segunda.parametros.allowed_payment_method_types, ['bizum']);
   assert.equal(segunda.parametros.client_reference_id, primera.parametros.client_reference_id);
   assert.equal((await valeEnBD(token)).stripe_sesion, segunda.id);
   assert.equal((await estadoDeVale(token)).estado, 'pendiente');

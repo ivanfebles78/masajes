@@ -47,7 +47,7 @@ export function crearPagos({ env = process.env, cliente = null } = {}) {
       const sesion = await stripe.checkout.sessions.create({
         mode: 'payment',
         locale: 'es',
-        payment_method_types: metodosDeVale,
+        allowed_payment_method_types: metodosDeVale,
         ...(email ? { customer_email: email } : {}),
         client_reference_id: referencia,
         metadata: { vale: referencia },
