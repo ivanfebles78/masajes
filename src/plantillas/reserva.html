@@ -3,16 +3,12 @@
 
     <ol class="pasos" id="pasos">
       <li class="paso" id="paso-masaje">
-        <h3><span class="paso__n">1</span> {{paso.masaje}}</h3>
+        <h3><span class="paso__n"></span> {{paso.masaje}}</h3>
         <div class="opciones" id="lista-servicios" role="group" aria-label="{{grupo.masaje}}"></div>
-        <p class="elegido" id="masaje-elegido" hidden>
-          <span id="masaje-elegido-texto"></span>
-          <button type="button" class="elegido__cambiar" id="masaje-cambiar">{{paso.cambiar}}</button>
-        </p>
       </li>
 
       <li class="paso" id="paso-dia" hidden>
-        <h3><span class="paso__n">2</span> {{paso.dia}}</h3>
+        <h3><span class="paso__n"></span> {{paso.dia}}</h3>
         <div class="calendario">
           <div class="calendario__barra">
             <button type="button" class="calendario__mover" id="mes-anterior" aria-label="{{cal.anterior}}">←</button>
@@ -25,12 +21,12 @@
       </li>
 
       <li class="paso" id="paso-hora" hidden>
-        <h3><span class="paso__n">3</span> {{paso.hora}}</h3>
+        <h3><span class="paso__n"></span> {{paso.hora}}</h3>
         <div id="zona-huecos" aria-live="polite"></div>
       </li>
 
       <li class="paso" id="paso-datos" hidden>
-        <h3><span class="paso__n">4</span> {{paso.datos}}</h3>
+        <h3><span class="paso__n"></span> {{paso.datos}}</h3>
         <p class="resumen" id="resumen"></p>
         <form id="form-datos" novalidate>
           <div class="campos-dos">

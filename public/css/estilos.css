@@ -232,9 +232,13 @@ a { color: inherit; }
   padding: clamp(1.4rem, 3vw, 2.8rem); border-radius: 3px;
   box-shadow: 14px 14px 0 var(--bermellon);
 }
-.pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.2rem; }
+.pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.2rem; counter-reset: paso; }
 .paso { animation: aparecer var(--normal) var(--salida) both; }
+.paso { counter-increment: paso; }
 .paso + .paso { border-top: 1px solid var(--linea); padding-top: 2.2rem; }
+/* Si el paso del masaje va oculto, el del día es el primero. */
+.paso[hidden] + .paso { border-top: 0; padding-top: 0; }
+.paso__n::before { content: counter(paso); }
 .paso h3 { display: flex; align-items: center; gap: 0.8rem; font-size: 1.4rem; margin-bottom: 1.2rem; }
 .paso__n {
   display: grid; place-items: center; flex: none; width: 2rem; height: 2rem;
@@ -580,12 +584,6 @@ em { font-style: normal; color: inherit; background: linear-gradient(transparent
   transition: background-color var(--rapido), color var(--rapido), transform var(--rapido) var(--salida);
 }
 .llamada__telefono:hover { background: var(--tinta); color: var(--papel); transform: translateY(-2px); }
-
-/* Masaje ya elegido desde la sección de masajes: el paso 1 queda en una línea. */
-.elegido { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.9rem 1.1rem; background: var(--tinta); color: var(--papel); border-radius: 2px; font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
-.elegido__cambiar { font: 700 0.82rem/1 var(--sans); letter-spacing: 0.04em; padding: 0.55rem 0.9rem; cursor: pointer; background: transparent; color: inherit; border: 1.5px solid currentColor; border-radius: 999px; transition: background-color var(--rapido), color var(--rapido); }
-.elegido__cambiar:hover { background: var(--bermellon); color: var(--tinta-honda); border-color: var(--bermellon); }
-.elegido :focus-visible { outline-color: var(--bermellon); }
 
 /* ---------- Política de reservas, plegada bajo el agendador ---------- */
 .plegable { grid-column: 2; border-top: 1.5px solid rgba(251, 248, 242, 0.35); border-bottom: 1.5px solid rgba(251, 248, 242, 0.35); }

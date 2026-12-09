@@ -82,17 +82,13 @@ function pintarServicios() {
   $('lista-servicios').replaceChildren(...nodos);
 }
 
-/** Deja el paso 1 en una línea («Shiatsu Zen · 75 min · 60 €») cuando el masaje ya viene elegido de otra parte de la web. */
-function resumirMasaje() {
-  $('masaje-elegido-texto').textContent =
-    `${t(`servicio.${estado.servicio}`)} · ${t('minutos', { n: estado.duracion })}${precioDe(estado.servicio, estado.duracion)}`;
-  $('lista-servicios').hidden = true;
-  $('masaje-elegido').hidden = false;
+/** Con el masaje ya elegido desde la sección de masajes, el paso 1 sobra: se oculta y se empieza por el día. */
+function ocultarMasaje() {
+  $('paso-masaje').hidden = true;
 }
 
 function desplegarMasaje() {
-  $('masaje-elegido').hidden = true;
-  $('lista-servicios').hidden = false;
+  $('paso-masaje').hidden = false;
 }
 
 /* ---------- Paso 2: día ---------- */
@@ -301,10 +297,10 @@ function pintarHorario() {
 function reservarDesdeFuera({ servicio, duracion, vale = '' }) {
   if (!$('confirmada').hidden) reiniciar();
   elegirServicio(servicio, duracion);
-  // El masaje ya está elegido: se resume en una línea y se va directo al día.
-  resumirMasaje();
+  // El masaje ya está elegido: no se vuelve a preguntar y se va directo al día.
+  ocultarMasaje();
   if (vale) $('vale').value = vale;
-  $('paso-masaje').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('paso-dia').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function iniciar() {
@@ -323,7 +319,6 @@ async function iniciar() {
   $('mes-anterior').addEventListener('click', () => moverMes(-1));
   $('mes-siguiente').addEventListener('click', () => moverMes(1));
   $('form-datos').addEventListener('submit', enviar);
-  $('masaje-cambiar').addEventListener('click', desplegarMasaje);
   $('otra-cita').addEventListener('click', reiniciar);
   document.addEventListener('pausatzen:reservar', (evento) => reservarDesdeFuera(evento.detail));
 

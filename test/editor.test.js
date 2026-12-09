@@ -281,8 +281,8 @@ test('el formulario de reserva pide solo nombre y teléfono, con comentario y el
   assert.ok(llamada.includes('¿Tienes dudas?') && llamada.includes('Llámanos sin compromiso'));
   assert.ok(llamada.includes('href="tel:+34680729631"'));
   assert.ok(!html.includes('id="form-llamada"'));
-  // Con el masaje ya elegido, el paso 1 puede quedar resumido en una línea.
-  assert.ok(html.includes('id="masaje-elegido" hidden') && html.includes('id="masaje-cambiar"'));
+  // Los pasos se numeran solos (CSS), para que al ocultar el del masaje el día sea el 1.
+  assert.ok(!html.includes('id="masaje-elegido"') && html.includes('<span class="paso__n"></span>'));
   // Las dos cosas viven dentro de la sección de reserva.
   const reserva = trozo(html, 'id="reservar"', 'id="contacto"');
   assert.ok(reserva.includes('id="form-datos"') && reserva.includes('id="llamada"'));
