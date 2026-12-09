@@ -89,6 +89,9 @@ pierden al reiniciar. Para conservarlos, define `PGLITE_DIR=./pgdata` o apunta
 | `PGSSL=true` | solo si la BD exige SSL | conexión externa a Postgres |
 | `STRIPE_SECRET_KEY` | para cobrar online | clave secreta de Stripe (`sk_test_…` para pruebas, `sk_live_…` en real) |
 | `STRIPE_WEBHOOK_SECRET` | recomendada | secreto `whsec_…` del webhook de Stripe |
+| `WHATSAPP_TOKEN` | para el WhatsApp | token permanente de la API de WhatsApp Business (Meta) |
+| `WHATSAPP_PHONE_ID` | para el WhatsApp | identificador del número emisor en Meta |
+| `WHATSAPP_AVISOS_A` | no | número que recibe los avisos internos (por defecto, el teléfono del salón) |
 | `PUBLIC_URL` | no | dirección pública si no es la de Railway (dominio propio) |
 | `ADMIN_PASSWORD` | sí (primer arranque) | contraseña inicial del usuario `admin`; se guarda hasheada |
 
@@ -110,6 +113,42 @@ correos **no se envían** (quedan como «simulado» en el panel).
 Sin `STRIPE_SECRET_KEY` los vales siguen funcionando con confirmación manual
 del pago desde el panel.
 
+### Activar WhatsApp (API de WhatsApp Business de Meta)
+
+Sin `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_ID` los WhatsApp quedan «simulados».
+Meta solo deja escribir a quien no nos ha escrito antes con **plantillas
+aprobadas**, así que hay que darlas de alta tal cual:
+
+1. En [business.facebook.com](https://business.facebook.com) crea (o usa) el
+   portfolio empresarial del salón y, en
+   [developers.facebook.com](https://developers.facebook.com), una app de tipo
+   «Empresa» con el producto **WhatsApp**.
+2. Añade un número emisor. Tiene que ser un número que **no** esté en uso en
+   la app de WhatsApp normal ni en WhatsApp Business del móvil (o se migra y
+   deja de funcionar allí). Lo habitual es una línea nueva solo para avisos.
+3. Crea un **usuario del sistema** con permiso `whatsapp_business_messaging` y
+   genera su token permanente → `WHATSAPP_TOKEN`. El «Identificador del número
+   de teléfono» (no el número) → `WHATSAPP_PHONE_ID`.
+4. En WhatsApp Manager → Plantillas de mensajes, crea estas cinco, categoría
+   **Utilidad**, idioma **Español (es)** (si eliges otro, ponlo en
+   `WHATSAPP_IDIOMA`, p. ej. `es_ES`). El texto se puede retocar; el nombre y
+   el número de variables no.
+
+| Nombre | Texto del cuerpo |
+|--------|------------------|
+| `cita_confirmada` | Hola {{1}}, tu cita en PausatZen está confirmada: {{2}}, {{3}} a las {{4}}. Te esperamos en {{5}}. Si necesitas cambiarla o anularla, avísanos con al menos 24 horas de antelación. |
+| `cita_recordatorio` | Hola {{1}}, te recordamos tu cita en PausatZen: {{2}}, {{3}} a las {{4}}. Te esperamos en {{5}}. Si no puedes venir, avísanos cuanto antes. |
+| `vale_listo` | Hola {{1}}, hemos confirmado el pago de tu vale de PausatZen. Código: {{2}}. Puedes descargarlo aquí: {{3}} Para reservar, escribe el código al pedir la cita en la web. |
+| `salon_nueva_reserva` | Nueva reserva en la web: {{1}}, {{2}}. Cliente: {{3}}. Comentario: {{4}} |
+| `salon_vale_pagado` | Vale pagado en la web: {{1}}, {{2}}, código {{3}}. Comprador: {{4}} |
+
+5. Cuando Meta las apruebe, pon las variables en Railway y redespliega. En el
+   panel, cada cita muestra si su WhatsApp quedó «enviado», «simulado» o
+   «error» (con el motivo que da Meta).
+
+Meta cobra por cada plantilla de utilidad entregada (céntimos por mensaje,
+según su tarifa para España). El SMS sigue simulado.
+
 ## Administración
 
 Usuario `admin`. La contraseña inicial se toma de la variable `ADMIN_PASSWORD`
@@ -119,8 +158,8 @@ cambiarla cierra el resto de sesiones abiertas.
 
 ## Pendiente
 
-- Proveedor real de WhatsApp/SMS (el punto de enganche es
-  `enviarMensajeMovil` en `src/notificaciones.js`).
+- Proveedor real de SMS (el punto de enganche es `enviarMensajeMovil` en
+  `src/notificaciones.js`; el WhatsApp ya sale por la API de Meta).
 - Aviso al cliente cuando el administrador cancela una cita.
 - Textos legales (privacidad/RGPD) y datos reales del salón (nombre, dirección
   y teléfono se editan en Ajustes).

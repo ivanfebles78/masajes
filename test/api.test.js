@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { conectarBD, prepararBD } from '../src/db.js';
-import { crearNotificador } from '../src/notificaciones.js';
+import { crearNotificador, telefonoInternacional } from '../src/notificaciones.js';
 import { crearApp } from '../src/app.js';
 import { enviarRecordatorios } from '../src/calendario.js';
 import { leerAjustes, registrarAvisos } from '../src/servicio.js';
@@ -679,4 +679,75 @@ test('el recordatorio se manda por WhatsApp simulado y, si hay correo, también 
     [{ canal: 'whatsapp', destino: '+34600000000', estado: 'simulado', detalle: 'Proveedor pendiente' }]);
   const conCorreo = await sinResend.enviarRecordatorio({ ...cita, email: 'e@e.es' }, ajustes);
   assert.deepEqual(conCorreo.map((a) => [a.canal, a.estado]), [['whatsapp', 'simulado'], ['email', 'simulado']]);
+});
+
+/* ---------- WhatsApp real (API de Meta) ---------- */
+function notificadorConWhatsapp({ estado = 200, cuerpo = '{"messages":[{"id":"wamid.x"}]}', env = {} } = {}) {
+  const peticiones = [];
+  const fetchImpl = async (url, opciones) => {
+    peticiones.push({ url, cuerpo: JSON.parse(opciones.body), auth: opciones.headers.Authorization });
+    return new Response(cuerpo, { status: estado });
+  };
+  const notificador = crearNotificador({
+    env: { WHATSAPP_TOKEN: 'token-de-prueba', WHATSAPP_PHONE_ID: '1234567890', ...env }, fetchImpl, log: silencio,
+  });
+  return { notificador, peticiones };
+}
+const CITA_WA = { id: 7, nombre: 'Eva', servicio: 'shiatsu', duracion: 75, fecha: MARTES, hora: '09:00', email: null, telefono: '600 11 22 33', canal: 'whatsapp', comentario: 'Dolor\nde espalda' };
+const AJUSTES_WA = { nombre_salon: 'S', direccion: 'Plaza Santiago 18', telefono_salon: '+34 680 00 00 00' };
+
+test('los teléfonos se pasan a formato internacional para WhatsApp', () => {
+  assert.equal(telefonoInternacional('600 11 22 33'), '34600112233');
+  assert.equal(telefonoInternacional('+34 600-11-22-33'), '34600112233');
+  assert.equal(telefonoInternacional('0033 6 12 34 56 78'), '33612345678');
+});
+
+test('con las claves de WhatsApp, la confirmación sale como plantilla por la API de Meta', async () => {
+  const { notificador, peticiones } = notificadorConWhatsapp();
+  const avisos = await notificador.enviarConfirmacion(CITA_WA, AJUSTES_WA);
+  assert.deepEqual(avisos, [{ canal: 'whatsapp', destino: '600 11 22 33', estado: 'enviado', detalle: '' }]);
+  const [{ url, cuerpo, auth }] = peticiones;
+  assert.equal(url, 'https://graph.facebook.com/v21.0/1234567890/messages');
+  assert.equal(auth, 'Bearer token-de-prueba');
+  assert.equal(cuerpo.to, '34600112233');
+  assert.equal(cuerpo.template.name, 'cita_confirmada');
+  assert.equal(cuerpo.template.language.code, 'es');
+  assert.deepEqual(cuerpo.template.components[0].parameters.map((p) => p.text),
+    ['Eva', 'Shiatsu Zen', cuerpo.template.components[0].parameters[2].text, '09:00', 'Plaza Santiago 18']);
+});
+
+test('el recordatorio, el vale y los avisos al salón usan cada uno su plantilla', async () => {
+  const { notificador, peticiones } = notificadorConWhatsapp({ env: { WHATSAPP_AVISOS_A: '611 22 33 44' } });
+  await notificador.enviarRecordatorio(CITA_WA, AJUSTES_WA);
+  await notificador.avisarAlSalonDeCita(CITA_WA, AJUSTES_WA);
+  const vale = { id: 3, token: 'tok', codigo: 'PZ-ABCD', servicio: 'camilla', sesiones: 1, precio_cent: 6000, comprador_nombre: 'Luis', comprador_telefono: '622334455', comprador_email: null, es_regalo: true, para: 'Ana', valido_hasta: null };
+  await notificador.enviarVale(vale, AJUSTES_WA, 'https://ejemplo.test');
+  await notificador.avisarAlSalonDeVale(vale, AJUSTES_WA);
+  assert.deepEqual(peticiones.map((p) => [p.cuerpo.template.name, p.cuerpo.to]), [
+    ['cita_recordatorio', '34600112233'], ['salon_nueva_reserva', '34611223344'],
+    ['vale_listo', '34622334455'], ['salon_vale_pagado', '34611223344'],
+  ]);
+  const textos = (i) => peticiones[i].cuerpo.template.components[0].parameters.map((p) => p.text);
+  // Las variables no llevan saltos de línea (Meta los rechaza).
+  assert.equal(textos(1)[3], 'Dolor de espalda');
+  assert.deepEqual(textos(2), ['Luis', 'PZ-ABCD', 'https://ejemplo.test/vale?t=tok']);
+  assert.deepEqual(textos(3), ['Masaje en camilla', '60,00 €', 'PZ-ABCD', 'Luis · 622334455 · regalo para Ana']);
+});
+
+test('si Meta rechaza el WhatsApp queda como error con su motivo, sin lanzar', async () => {
+  const { notificador } = notificadorConWhatsapp({ estado: 400, cuerpo: '{"error":{"message":"Template name does not exist"}}' });
+  const [aviso] = await notificador.enviarConfirmacion(CITA_WA, AJUSTES_WA);
+  assert.equal(aviso.estado, 'error');
+  assert.equal(aviso.detalle, 'WhatsApp 400: Template name does not exist');
+  const roto = crearNotificador({
+    env: { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_ID: '1' }, log: silencio, fetchImpl: async () => { throw new Error('sin red'); },
+  });
+  assert.equal((await roto.avisarAlSalonDeCita(CITA_WA, AJUSTES_WA)).estado, 'error');
+});
+
+test('el SMS sigue simulado aunque haya claves de WhatsApp', async () => {
+  const { notificador, peticiones } = notificadorConWhatsapp();
+  const avisos = await notificador.enviarConfirmacion({ ...CITA_WA, canal: 'sms' }, AJUSTES_WA);
+  assert.deepEqual(avisos.map((a) => [a.canal, a.estado]), [['sms', 'simulado']]);
+  assert.equal(peticiones.length, 0);
 });

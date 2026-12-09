@@ -1,10 +1,34 @@
-// Avisos de confirmación: correo real por Resend; WhatsApp y SMS simulados
-// (se registran en el log y en la base de datos) hasta contratar proveedor.
+// Avisos: correo por Resend y WhatsApp por la API de WhatsApp Business (Meta).
+// Sin sus claves, cada canal queda simulado (solo se registra). El SMS es siempre simulado.
 import { buscarServicio } from './config.js';
 import { fechaLarga } from './slots.js';
 
 const URL_RESEND = 'https://api.resend.com/emails';
 const TIEMPO_MAX_MS = 8000;
+const VERSION_WHATSAPP = 'v21.0';
+
+/**
+ * Plantillas de WhatsApp (hay que darlas de alta en Meta con estos nombres y
+ * este número de variables; ver el README). Meta no deja escribir texto libre
+ * a quien no nos ha escrito en las últimas 24 horas: solo plantillas aprobadas.
+ */
+export const PLANTILLAS_WHATSAPP = Object.freeze({
+  confirmacion: 'cita_confirmada',     // nombre, masaje, fecha, hora, dirección
+  recordatorio: 'cita_recordatorio',   // nombre, masaje, fecha, hora, dirección
+  vale: 'vale_listo',                  // nombre, código, enlace
+  salonCita: 'salon_nueva_reserva',    // masaje, fecha y hora, cliente, comentario
+  salonVale: 'salon_vale_pagado',      // masaje o bono, importe, código, comprador
+});
+
+/** Teléfono como lo pide Meta: solo cifras con prefijo de país (España por defecto). */
+export function telefonoInternacional(telefono) {
+  const cifras = String(telefono ?? '').replace(/\D/g, '').replace(/^00/, '');
+  if (cifras.length === 9 && /^[6789]/.test(cifras)) return `34${cifras}`;
+  return cifras;
+}
+
+/** Las variables de una plantilla no admiten saltos de línea ni ir vacías. */
+const variable = (valor) => String(valor ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || '-';
 
 function escaparHtml(valor) {
   return String(valor).replace(/[&<>"']/g, (c) => (
@@ -125,12 +149,56 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     }
   }
 
-  /** WhatsApp o SMS. Cuando haya proveedor, aquí se envía `mensaje` a `telefono`. */
-  function enviarMensajeMovil({ canal, telefono, mensaje, ref }) {
+  const whatsappActivo = Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
+
+  /**
+   * WhatsApp (plantilla aprobada, por la API de Meta) o SMS (simulado).
+   * `plantilla`: clave de PLANTILLAS_WHATSAPP; `variables`: sus valores en orden.
+   * Nunca lanza: devuelve el aviso con su estado.
+   */
+  async function enviarMensajeMovil({ canal, telefono, mensaje, plantilla, variables = [], ref }) {
     const via = canal ?? 'whatsapp';
-    log.info(`[avisos] ${via.toUpperCase()} SIMULADO: ${ref} (${mensaje.length} caracteres)`);
-    return { canal: via, destino: telefono, estado: 'simulado', detalle: 'Proveedor pendiente' };
+    const base = { canal: via, destino: telefono };
+    if (via !== 'whatsapp' || !whatsappActivo || !plantilla) {
+      log.info(`[avisos] ${via.toUpperCase()} SIMULADO: ${ref} (${mensaje.length} caracteres)`);
+      return { ...base, estado: 'simulado', detalle: 'Proveedor pendiente' };
+    }
+    try {
+      const respuesta = await fetchImpl(
+        `https://graph.facebook.com/${env.WHATSAPP_API_VERSION || VERSION_WHATSAPP}/${env.WHATSAPP_PHONE_ID}/messages`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            to: telefonoInternacional(telefono),
+            type: 'template',
+            template: {
+              name: PLANTILLAS_WHATSAPP[plantilla],
+              language: { code: env.WHATSAPP_IDIOMA || 'es' },
+              components: [{ type: 'body', parameters: variables.map((v) => ({ type: 'text', text: variable(v) })) }],
+            },
+          }),
+          signal: AbortSignal.timeout(TIEMPO_MAX_MS),
+        },
+      );
+      if (!respuesta.ok) {
+        const error = await respuesta.json().catch(() => null);
+        const motivo = String(error?.error?.message ?? '').slice(0, 160);
+        log.error('[avisos] WhatsApp rechazó el mensaje:', ref, respuesta.status, motivo);
+        return { ...base, estado: 'error', detalle: `WhatsApp ${respuesta.status}${motivo ? `: ${motivo}` : ''}` };
+      }
+      return { ...base, estado: 'enviado', detalle: '' };
+    } catch (err) {
+      log.error('[avisos] Fallo al enviar el WhatsApp:', ref, err.message);
+      return { ...base, estado: 'error', detalle: err.message.slice(0, 200) };
+    }
   }
+
+  /** Variables comunes de las plantillas de cita. */
+  const variablesDeCita = (cita, ajustes) => [
+    cita.nombre, nombreServicio(cita), fechaLarga(cita.fecha), cita.hora, ajustes.direccion,
+  ];
 
   /** Envía los avisos que correspondan según los datos que dejó el cliente. */
   async function enviarConfirmacion(cita, ajustes) {
@@ -145,8 +213,9 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
       }));
     }
     if (cita.telefono && cita.canal) {
-      avisos.push(enviarMensajeMovil({
-        canal: cita.canal, telefono: cita.telefono, mensaje: textoConfirmacion(cita, ajustes), ref: `cita ${cita.id}`,
+      avisos.push(await enviarMensajeMovil({
+        canal: cita.canal, telefono: cita.telefono, mensaje: textoConfirmacion(cita, ajustes),
+        plantilla: 'confirmacion', variables: variablesDeCita(cita, ajustes), ref: `cita ${cita.id}`,
       }));
     }
     return avisos;
@@ -157,7 +226,10 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     const mensaje = textoRecordatorio(cita, ajustes);
     const avisos = [];
     if (cita.telefono) {
-      avisos.push(enviarMensajeMovil({ canal: cita.canal, telefono: cita.telefono, mensaje, ref: `recordatorio de la cita ${cita.id}` }));
+      avisos.push(await enviarMensajeMovil({
+        canal: cita.canal, telefono: cita.telefono, mensaje,
+        plantilla: 'recordatorio', variables: variablesDeCita(cita, ajustes), ref: `recordatorio de la cita ${cita.id}`,
+      }));
     }
     if (cita.email) {
       const e = escaparHtml;
@@ -207,7 +279,10 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     // Se avisa por todos los medios que dejó el comprador: teléfono, correo o ambos.
     const avisos = [];
     if (vale.comprador_telefono) {
-      avisos.push(enviarMensajeMovil({ telefono: vale.comprador_telefono, mensaje: texto, ref: `vale ${vale.id}` }));
+      avisos.push(await enviarMensajeMovil({
+        telefono: vale.comprador_telefono, mensaje: texto,
+        plantilla: 'vale', variables: [vale.comprador_nombre, vale.codigo, enlace], ref: `vale ${vale.id}`,
+      }));
     }
     if (vale.comprador_email) {
       avisos.push(await mandarCorreo({
@@ -226,26 +301,31 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
    * Aviso al propio salón (por WhatsApp, a su teléfono de contacto) de que hay
    * una reserva nueva o un vale pagado. `lineas`: el texto, línea a línea.
    */
-  function avisarAlSalon(ajustes, lineas, ref) {
-    if (!ajustes.telefono_salon) return null;
-    return enviarMensajeMovil({ canal: 'whatsapp', telefono: ajustes.telefono_salon, mensaje: lineas.join('\n'), ref: `salón: ${ref}` });
+  async function avisarAlSalon(ajustes, plantilla, variables, ref) {
+    // WHATSAPP_AVISOS_A: otro número para los avisos internos (por defecto, el del salón).
+    const telefono = env.WHATSAPP_AVISOS_A || ajustes.telefono_salon;
+    if (!telefono) return null;
+    return enviarMensajeMovil({
+      canal: 'whatsapp', telefono, mensaje: variables.join('\n'), plantilla, variables, ref: `salón: ${ref}`,
+    });
   }
 
   function avisarAlSalonDeCita(cita, ajustes) {
-    return avisarAlSalon(ajustes, [
-      'Nueva reserva en la web:',
-      `${nombreServicio(cita)} · ${fechaLarga(cita.fecha)} a las ${cita.hora} (${cita.duracion} min).`,
+    return avisarAlSalon(ajustes, 'salonCita', [
+      `${nombreServicio(cita)} (${cita.duracion} min)`,
+      `${fechaLarga(cita.fecha)} a las ${cita.hora}`,
       `${cita.nombre}${cita.telefono ? ` · ${cita.telefono}` : ''}`,
-      ...(cita.comentario ? [`Comentario: ${cita.comentario}`] : []),
+      cita.comentario || 'Sin comentario',
     ], `cita ${cita.id}`);
   }
 
   function avisarAlSalonDeVale(vale, ajustes) {
     const importe = `${(vale.precio_cent / 100).toFixed(2).replace('.', ',')} €`;
-    return avisarAlSalon(ajustes, [
-      'Vale pagado en la web:',
-      `${nombreServicio(vale)}${vale.sesiones > 1 ? ` · bono de ${vale.sesiones} sesiones` : ''} · ${importe} · código ${vale.codigo}.`,
-      `Comprador: ${vale.comprador_nombre}${vale.comprador_telefono ? ` · ${vale.comprador_telefono}` : ''}${vale.es_regalo ? ` · regalo para ${vale.para}` : ''}`,
+    return avisarAlSalon(ajustes, 'salonVale', [
+      `${nombreServicio(vale)}${vale.sesiones > 1 ? ` · bono de ${vale.sesiones} sesiones` : ''}`,
+      importe,
+      vale.codigo,
+      `${vale.comprador_nombre}${vale.comprador_telefono ? ` · ${vale.comprador_telefono}` : ''}${vale.es_regalo ? ` · regalo para ${vale.para}` : ''}`,
     ], `vale ${vale.id}`);
   }
 

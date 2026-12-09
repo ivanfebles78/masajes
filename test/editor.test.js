@@ -415,5 +415,5 @@ test('el correo y el teléfono de contacto salen de los ajustes', async () => {
   await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { email_contacto: 'hola@pausatzen.test', telefono_salon: '+34 600 00 00 00' } });
   const html = await web();
   assert.ok(html.includes('<a href="mailto:hola@pausatzen.test">hola@pausatzen.test</a>'));
-  assert.ok(html.includes('<a href="tel:+34600000000">+34 600 00 00 00</a>'));
+  assert.ok(html.includes('<a href="tel:+34600000000">(+34) 600 00 00 00</a>'));
 });

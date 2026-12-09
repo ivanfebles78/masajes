@@ -155,6 +155,9 @@ function empresas(s, { t }) {
 
 const soloDigitos = (telefono) => telefono.replace(/[^\d+]/g, '');
 
+/** Teléfono tal como se enseña: el prefijo de país entre paréntesis, «(+34) 680 72 96 31». */
+export const telefonoVisible = (telefono) => telefono.trim().replace(/^\+(\d{1,3})[\s.-]+/, '(+$1) ');
+
 /** «¿Tienes dudas?»: el teléfono del salón, para llamar sin compromiso. */
 function llamada(ajustes, t) {
   if (!ajustes.telefono_salon) return '';
@@ -163,7 +166,7 @@ function llamada(ajustes, t) {
         <p class="llamada__titulo">${t('llamada.titulo')}</p>
         <p class="nota">${t('llamada.texto')}</p>
       </div>
-      <a class="llamada__telefono" href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(ajustes.telefono_salon)}</a>
+      <a class="llamada__telefono" href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(telefonoVisible(ajustes.telefono_salon))}</a>
     </div>`;
 }
 
@@ -196,7 +199,7 @@ function mapa(ajustes, t) {
 function contacto(s, { hijas, ajustes, t }) {
   const direccion = lineasDeDireccion(ajustes.direccion).map(esc).join('<br>');
   const vias = [
-    ajustes.telefono_salon ? `<a href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(ajustes.telefono_salon)}</a>` : '',
+    ajustes.telefono_salon ? `<a href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(telefonoVisible(ajustes.telefono_salon))}</a>` : '',
     ajustes.email_contacto ? `<a href="mailto:${esc(ajustes.email_contacto)}">${esc(ajustes.email_contacto)}</a>` : '',
   ].join('');
   const comoLlegar = /^https:\/\//.test(ajustes.mapa_enlace ?? '')
@@ -231,7 +234,7 @@ function horario(s, { ajustes }) {
     <h2 id="titulo-horario">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
     <p class="horario__direccion">${esc(ajustes.direccion)}</p>
-    <p class="horario__telefono"${ajustes.telefono_salon ? '' : ' hidden'}>${esc(ajustes.telefono_salon)}</p>
+    <p class="horario__telefono"${ajustes.telefono_salon ? '' : ' hidden'}>${esc(telefonoVisible(ajustes.telefono_salon))}</p>
   </div>
   <dl class="horario__tabla"></dl>
 </section>`;
