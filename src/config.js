@@ -45,7 +45,8 @@ export function buscarProducto(id) {
 
 export const AJUSTES_POR_DEFECTO = Object.freeze({
   nombre_salon: 'PausatZen',
-  direccion: 'Estella · Lizarra',
+  direccion: 'Plaza Santiago 18, 2º piso · 31200 Estella - Lizarra',
+  mapa_enlace: 'https://maps.app.goo.gl/6KuSZHsFfMLJRfCq8',
   telefono_salon: '+34 680 72 96 31',
   email_contacto: 'eiderlv@gmail.com',
   antelacion_horas: '2',
@@ -57,7 +58,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
 // (solo si el administrador no los ha cambiado ya por otros).
 export const AJUSTES_RENOMBRADOS = Object.freeze([
   { clave: 'nombre_salon', antes: ['Shiatsu Pamplona', 'Pausatzen'], ahora: 'PausatZen' },
-  { clave: 'direccion', antes: ['Pamplona · Iruña'], ahora: 'Estella · Lizarra' },
+  { clave: 'direccion', antes: ['Pamplona · Iruña', 'Estella · Lizarra'], ahora: 'Plaza Santiago 18, 2º piso · 31200 Estella - Lizarra' },
   { clave: 'telefono_salon', antes: [''], ahora: '+34 680 72 96 31' },
 ]);
 

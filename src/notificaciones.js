@@ -44,10 +44,10 @@ function htmlConfirmacion(cita, ajustes) {
     : '';
   return `<!doctype html><html lang="es"><body style="margin:0;background:#f4efe6;font-family:Georgia,serif;color:#1c1a17">
 <div style="max-width:520px;margin:0 auto;padding:40px 28px">
-  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#c8371f">${e(ajustes.nombre_salon)}</p>
+  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#20645c">${e(ajustes.nombre_salon)}</p>
   <h1 style="margin:12px 0 24px;font-size:28px;font-weight:normal">Tu cita está confirmada</h1>
   <p style="margin:0 0 20px;font-size:16px">Hola ${e(cita.nombre)}, te esperamos:</p>
-  <div style="border-left:3px solid #c8371f;padding:6px 0 6px 18px">
+  <div style="border-left:3px solid #20645c;padding:6px 0 6px 18px">
     <p style="margin:0 0 6px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#6b645a">${e(nombreServicio(cita))}</p>
     <p style="margin:0;font-size:20px">${e(fechaLarga(cita.fecha))}</p>
     <p style="margin:6px 0 0;font-size:20px">${e(cita.hora)} h · ${e(cita.duracion)} minutos</p>
@@ -86,13 +86,13 @@ function htmlPedido(pedido, ajustes, urlBase) {
     : '';
   return `<!doctype html><html lang="es"><body style="margin:0;background:#f4efe6;font-family:Georgia,serif;color:#1c1a17">
 <div style="max-width:520px;margin:0 auto;padding:40px 28px">
-  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#c8371f">${e(ajustes.nombre_salon)}</p>
+  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#20645c">${e(ajustes.nombre_salon)}</p>
   <h1 style="margin:12px 0 24px;font-size:28px;font-weight:normal">Pago recibido</h1>
   <p style="margin:0 0 16px;font-size:16px">Hola ${e(pedido.nombre)}, gracias. Este es tu pedido <strong>${e(pedido.codigo)}</strong>:</p>
   <table style="width:100%;border-collapse:collapse;font-size:15px;border-top:1px solid #d8cfc0;border-bottom:1px solid #d8cfc0">${filas}</table>
   <p style="margin:14px 0 0;font-size:18px;text-align:right">Total pagado: <strong>${e(euros(pedido.total_cent))}</strong></p>
   ${regalo}
-  <p style="margin:24px 0 0;font-size:15px">Reserva tu sesión cuando quieras en <a href="${e(urlBase)}/#reservar" style="color:#c8371f">${e(urlBase.replace(/^https?:\/\//, ''))}</a>, indicando este mismo correo.</p>
+  <p style="margin:24px 0 0;font-size:15px">Reserva tu sesión cuando quieras en <a href="${e(urlBase)}/#reservar" style="color:#20645c">${e(urlBase.replace(/^https?:\/\//, ''))}</a>, indicando este mismo correo.</p>
 </div></body></html>`;
 }
 
@@ -198,10 +198,10 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     const e = escaparHtml;
     const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f4efe6;font-family:Georgia,serif;color:#1c1a17">
 <div style="max-width:520px;margin:0 auto;padding:40px 28px">
-  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#c8371f">${e(ajustes.nombre_salon)}</p>
+  <p style="margin:0;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#20645c">${e(ajustes.nombre_salon)}</p>
   <h1 style="margin:12px 0 24px;font-size:28px;font-weight:normal">Tu vale está listo</h1>
   <p style="margin:0 0 16px;font-size:16px">Hola ${e(vale.comprador_nombre)}, hemos confirmado el pago. El código del vale es <strong>${e(vale.codigo)}</strong>.</p>
-  <p style="margin:0 0 16px;font-size:16px"><a href="${e(enlace)}" style="color:#c8371f">Descargar el vale</a></p>
+  <p style="margin:0 0 16px;font-size:16px"><a href="${e(enlace)}" style="color:#20645c">Descargar el vale</a></p>
   <p style="margin:0;font-size:15px;color:#6b645a">Para reservar, basta con escribir el código al pedir la cita en la web.</p>
 </div></body></html>`;
     // Se avisa por todos los medios que dejó el comprador: teléfono, correo o ambos.
@@ -222,5 +222,32 @@ export function crearNotificador({ env = process.env, fetchImpl = fetch, log = c
     return fallo ?? avisos[0] ?? { canal: 'ninguno', destino: '', estado: 'simulado', detalle: 'Sin datos de contacto' };
   }
 
-  return { enviarConfirmacion, enviarRecordatorio, enviarPedido, enviarVale };
+  /**
+   * Aviso al propio salón (por WhatsApp, a su teléfono de contacto) de que hay
+   * una reserva nueva o un vale pagado. `lineas`: el texto, línea a línea.
+   */
+  function avisarAlSalon(ajustes, lineas, ref) {
+    if (!ajustes.telefono_salon) return null;
+    return enviarMensajeMovil({ canal: 'whatsapp', telefono: ajustes.telefono_salon, mensaje: lineas.join('\n'), ref: `salón: ${ref}` });
+  }
+
+  function avisarAlSalonDeCita(cita, ajustes) {
+    return avisarAlSalon(ajustes, [
+      'Nueva reserva en la web:',
+      `${nombreServicio(cita)} · ${fechaLarga(cita.fecha)} a las ${cita.hora} (${cita.duracion} min).`,
+      `${cita.nombre}${cita.telefono ? ` · ${cita.telefono}` : ''}`,
+      ...(cita.comentario ? [`Comentario: ${cita.comentario}`] : []),
+    ], `cita ${cita.id}`);
+  }
+
+  function avisarAlSalonDeVale(vale, ajustes) {
+    const importe = `${(vale.precio_cent / 100).toFixed(2).replace('.', ',')} €`;
+    return avisarAlSalon(ajustes, [
+      'Vale pagado en la web:',
+      `${nombreServicio(vale)}${vale.sesiones > 1 ? ` · bono de ${vale.sesiones} sesiones` : ''} · ${importe} · código ${vale.codigo}.`,
+      `Comprador: ${vale.comprador_nombre}${vale.comprador_telefono ? ` · ${vale.comprador_telefono}` : ''}${vale.es_regalo ? ` · regalo para ${vale.para}` : ''}`,
+    ], `vale ${vale.id}`);
+  }
+
+  return { enviarConfirmacion, enviarRecordatorio, enviarPedido, enviarVale, avisarAlSalonDeCita, avisarAlSalonDeVale };
 }

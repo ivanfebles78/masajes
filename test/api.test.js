@@ -116,7 +116,7 @@ test('el Shiatsu Zen dura 75 minutos y encadena sus huecos cada 105 (75 + 30 de 
   assert.equal((await pedir('/api/disponibilidad?fecha=2026-12-16&turno=manana&servicio=shiatsu&duracion=90')).status, 400);
   const info = (await pedir('/api/info')).json.data;
   assert.deepEqual(info.servicios[0], { id: 'shiatsu', nombre: 'Shiatsu Zen', duraciones: [75] });
-  assert.equal(info.direccion, 'Estella · Lizarra');
+  assert.equal(info.direccion, 'Plaza Santiago 18, 2º piso · 31200 Estella - Lizarra');
 });
 
 test('sábado por la tarde y domingo están cerrados', async () => {

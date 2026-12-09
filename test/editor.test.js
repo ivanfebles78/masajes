@@ -102,10 +102,38 @@ test('la web se genera con el contenido inicial y en su orden', async () => {
   assert.ok(html.includes('Política de reservas.'));
   assert.ok(html.includes('id="form-datos"'), 'conserva el formulario de reserva');
   assert.ok(html.includes('id="elegir"'), 'conserva el diálogo de regalar o reservar');
-  const orden = ['id="portada"', 'id="masajes"', 'id="franja"', 'id="reservar"', 'id="politica"', 'id="contacto"', 'id="horario"']
+  const orden = ['id="portada"', 'id="masajes"', 'id="franja"', 'id="reservar"', 'id="politica"', 'id="contacto"', 'id="empresas"']
     .map((marca) => html.indexOf(marca));
   assert.ok(orden.every((p) => p > 0));
   assert.deepEqual(orden, [...orden].sort((a, b) => a - b));
+});
+
+test('contacto reúne dirección, teléfono, horario y mapa; la sección de horario ya no sale aparte', async () => {
+  const html = await web();
+  assert.ok(!html.includes('<section class="horario"'));
+  const contacto = html.slice(html.indexOf('<section class="contacto" id="contacto"'), html.indexOf('id="empresas"'));
+  assert.ok(contacto.includes('<h2 id="titulo-contacto">Contacto</h2>'));
+  assert.ok(contacto.includes('<address class="contacto__direccion">Plaza Santiago 18, 2º piso<br>31200 Estella - Lizarra</address>'));
+  assert.ok(contacto.includes('href="tel:+34680729631"'));
+  assert.ok(contacto.includes('<dl class="horario__tabla"></dl>'));
+  assert.ok(contacto.includes('href="https://maps.app.goo.gl/6KuSZHsFfMLJRfCq8" target="_blank" rel="noopener noreferrer"'));
+  // El mapa busca la calle sin el piso.
+  assert.match(contacto, /<iframe src="https:\/\/www\.google\.com\/maps\?q=Plaza%20Santiago%2018%2C%2031200%20Estella%20-%20Lizarra&amp;z=17&amp;output=embed"/);
+  for (const [ruta, titulo] of [['/en', 'Contact'], ['/eu', 'Kontaktua']]) {
+    const otra = (await pedir(ruta, { sesion: false })).json.toString('utf8');
+    assert.ok(otra.includes(`<h2 id="titulo-contacto">${titulo}</h2>`), ruta);
+  }
+});
+
+test('las fotos de la portada y de la franja no llevan símbolos encima', async () => {
+  const html = await web();
+  assert.ok(!html.includes('portada__kanji') && !html.includes('franja__sello'));
+});
+
+test('en el diálogo de un masaje, «Reservar cita» va antes que «Regalarlo»', async () => {
+  const html = await web();
+  assert.ok(html.indexOf('id="opcion-reservar"') < html.indexOf('id="opcion-regalar"'));
+  assert.ok(html.indexOf('id="opcion-para-mi"') < html.indexOf('id="opcion-regalar"'));
 });
 
 test('el editor exige sesión de administrador', async () => {
@@ -178,11 +206,12 @@ test('la política de reservas va plegada dentro de la sección de reserva, sin 
   assert.ok(reserva.indexOf('id="politica"') > reserva.indexOf('id="form-datos"'));
   assert.equal(html.match(/id="politica"/g).length, 1);
   assert.ok(!html.includes('<section class="bloque" id="politica"'));
-  // El menú superior solo lleva a los masajes y al horario (más el botón de reservar).
+  // El menú superior solo lleva a los masajes y al contacto (más el botón de reservar).
   const menu = trozo(html, '<nav aria-label=', '</nav>');
   assert.ok(!menu.includes('href="#politica"'));
   assert.ok(!html.includes('href="#politica"'));
-  assert.ok(menu.includes('<a href="#masajes">') && menu.includes('<a href="#horario">') && menu.includes('href="#reservar"'));
+  assert.ok(menu.includes('<a href="#masajes">') && menu.includes('<a href="#contacto">') && menu.includes('href="#reservar"'));
+  assert.ok(!menu.includes('href="#horario"'));
 });
 
 test('ocultar la política de reservas la quita de la web sin tocar el agendador', async () => {
@@ -235,7 +264,7 @@ test('la sección para empresas ofrece el dosier en PDF y el recuadro corporativ
   assert.equal(pdf.json.subarray(0, 5).toString('latin1'), '%PDF-');
 });
 
-test('el formulario de reserva pide solo nombre y teléfono, con comentario y «que me llamen»', async () => {
+test('el formulario de reserva pide solo nombre y teléfono, con comentario y el teléfono para dudas', async () => {
   const html = await web();
   const formulario = trozo(html, '<form id="form-datos"', '</form>');
   assert.match(formulario, /<input id="nombre" name="nombre"[^>]* required>/);
@@ -247,19 +276,20 @@ test('el formulario de reserva pide solo nombre y teléfono, con comentario y «
   assert.ok(!/name="canal"/.test(html) && !/type="radio"/.test(formulario));
   assert.ok(!html.includes('id="paso-turno"') && !/name="turno"/.test(html));
 
-  assert.ok(html.includes('<details class="llamada" id="llamada">'));
-  const llamada = trozo(html, '<form id="form-llamada"', 'id="llamada-enviar"');
-  assert.match(llamada, /<input id="llamada-nombre" name="nombre"[^>]* required>/);
-  assert.match(llamada, /<input id="llamada-telefono" name="telefono" type="tel"[^>]* required>/);
-  assert.match(llamada, /<input id="llamada-comentario" name="comentario"[^>]* maxlength="200">/);
-  assert.ok(llamada.includes('id="llamada-web"'));
+  // «¿Tienes dudas?»: en lugar de un formulario, el teléfono del salón para llamar.
+  const llamada = trozo(html, '<div class="llamada" id="llamada">', '<details class="plegable"');
+  assert.ok(llamada.includes('¿Tienes dudas?') && llamada.includes('Llámanos sin compromiso'));
+  assert.ok(llamada.includes('href="tel:+34680729631"'));
+  assert.ok(!html.includes('id="form-llamada"'));
+  // Con el masaje ya elegido, el paso 1 puede quedar resumido en una línea.
+  assert.ok(html.includes('id="masaje-elegido" hidden') && html.includes('id="masaje-cambiar"'));
   // Las dos cosas viven dentro de la sección de reserva.
   const reserva = trozo(html, 'id="reservar"', 'id="contacto"');
   assert.ok(reserva.includes('id="form-datos"') && reserva.includes('id="llamada"'));
   // En los otros idiomas, igual.
   for (const idioma of ['/en', '/eu']) {
     const otra = (await pedir(idioma, { sesion: false })).json.toString('utf8');
-    assert.ok(otra.includes('<textarea id="comentario"') && otra.includes('<details class="llamada" id="llamada">'), idioma);
+    assert.ok(otra.includes('<textarea id="comentario"') && otra.includes('<div class="llamada" id="llamada">'), idioma);
     assert.ok(otra.includes('<details class="plegable" id="politica">') && otra.includes('/docs/pausatzen-empresas.pdf'), idioma);
     assert.ok(!otra.includes('href="#politica"') && !otra.includes('id="email"'), idioma);
   }

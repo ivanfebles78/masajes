@@ -372,6 +372,7 @@ export function validarBloqueo(cuerpo) {
 const REGLAS_AJUSTES = {
   nombre_salon: { tipo: 'texto', min: 1, max: 80 },
   direccion: { tipo: 'texto', min: 0, max: 160 },
+  mapa_enlace: { tipo: 'enlace', min: 0, max: 300 },
   telefono_salon: { tipo: 'texto', min: 0, max: 30 },
   email_contacto: { tipo: 'correo', min: 0, max: 120 },
   antelacion_horas: { tipo: 'entero', min: 0, max: 72 },
@@ -395,6 +396,12 @@ export function validarAjustes(cuerpo) {
         throw new ErrorValidacion('El correo de contacto no parece correcto.', clave);
       }
       salida[clave] = correo;
+    } else if (regla.tipo === 'enlace') {
+      const enlace = texto(String(cuerpo[clave]));
+      if (enlace && (enlace.length > regla.max || !/^https:\/\/[^\s"'<>]+$/.test(enlace))) {
+        throw new ErrorValidacion('El enlace del mapa debe empezar por https://', clave);
+      }
+      salida[clave] = enlace;
     } else {
       const t = texto(String(cuerpo[clave]));
       if (t.length < regla.min || t.length > regla.max) {

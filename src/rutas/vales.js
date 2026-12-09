@@ -38,6 +38,7 @@ async function avisarDeVale({ db, notificador, urlBase }, vale) {
     const ajustes = await leerAjustes(db).catch(() => AJUSTES_POR_DEFECTO);
     const envio = await notificador.enviarVale(vale, ajustes, urlBase);
     if (envio.estado === 'error') console.error('[vales] No se pudo avisar del vale', vale.id, envio.detalle);
+    notificador.avisarAlSalonDeVale?.(vale, ajustes);
   } catch (err) {
     console.error('[vales] Error al avisar del vale', vale.id, err.message);
   }

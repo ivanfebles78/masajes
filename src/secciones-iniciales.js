@@ -78,9 +78,9 @@ Se acepta pago en efectivo y Bizum.
 Gracias por tu comprensión y colaboración. Esta política me permite respetar mi tiempo de trabajo y ofrecer ese horario a otras personas que puedan estar esperando una cita.`,
   }),
   fija('contacto', {
-    antetitulo: '¿Hablamos?',
-    titulo: '¿Todavía tienes dudas sobre qué sesión elegir?',
-    texto: '¿Necesitas concertar una cita en un horario específico? Escríbeme o envíame un mensaje.',
+    antetitulo: 'Dónde estamos',
+    titulo: 'Contacto',
+    texto: '¿Tienes dudas sobre qué sesión elegir o necesitas un horario concreto? Llámanos sin compromiso.',
   }),
   hija('corporativo', 'contacto', {
     antetitulo: 'Para empresas',
@@ -210,8 +210,8 @@ Eskerrik asko zure ulermenagatik eta laguntzagatik. Politika honek nire lan-denb
     },
   },
   contacto: {
-    en: { antetitulo: 'Shall we talk?', titulo: 'Still not sure which session to choose?', texto: 'Do you need an appointment at a specific time? Write to me or send me a message.' },
-    eu: { antetitulo: 'Hitz egingo dugu?', titulo: 'Oraindik zalantzak dituzu zein saio aukeratu?', texto: 'Ordu jakin batean hitzordua behar duzu? Idatzi iezadazu edo bidali mezu bat.' },
+    en: { antetitulo: 'Where we are', titulo: 'Contact', texto: 'Not sure which session to choose, or need a specific time? Call us, no strings attached.' },
+    eu: { antetitulo: 'Non gaude', titulo: 'Kontaktua', texto: 'Zalantzak dituzu zein saio aukeratu, edo ordu jakin bat behar duzu? Deitu iezaguzu konpromisorik gabe.' },
   },
   corporativo: {
     en: { antetitulo: 'For companies', titulo: 'Pausa(t)Zen corporate', texto: 'Workplace wellbeing programmes based on Shiatsu and Traditional Chinese Medicine. Write to me and we will prepare a tailored proposal.' },

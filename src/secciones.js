@@ -90,6 +90,22 @@ export async function sembrarSecciones(db) {
     }
     await tx.query("UPDATE secciones SET visible = FALSE WHERE clave = 'corporativo'");
   });
+
+  // Horario y contacto pasan a ser una sola sección, «Contacto», con dirección,
+  // teléfono, horario y mapa. La de horario se oculta (se puede volver a mostrar).
+  await unaVez(db, 'migracion_contacto_unido', async (tx) => {
+    const s = SECCIONES_INICIALES.find((x) => x.clave === 'contacto');
+    const { rows } = await tx.query(
+      "UPDATE secciones SET antetitulo = $1, titulo = $2, texto = $3 WHERE clave = 'contacto' RETURNING id",
+      [s.antetitulo, s.titulo, s.texto],
+    );
+    for (const { id } of rows) {
+      for (const idioma of IDIOMAS_TRADUCIBLES) {
+        await guardarTraduccion(tx, id, idioma, TRADUCCIONES_INICIALES.contacto[idioma]);
+      }
+    }
+    await tx.query("UPDATE secciones SET visible = FALSE WHERE clave = 'horario'");
+  });
 }
 
 /**

@@ -41,7 +41,7 @@ export function crearApp({
         imgSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
         // Vídeos incrustados desde el editor web.
-        frameSrc: ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'],
+        frameSrc: ['https://www.youtube-nocookie.com', 'https://player.vimeo.com', 'https://www.google.com'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],

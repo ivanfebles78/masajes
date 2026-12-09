@@ -44,6 +44,7 @@ export async function leerAjustes(db) {
   return {
     nombre_salon: crudos.nombre_salon,
     direccion: crudos.direccion,
+    mapa_enlace: crudos.mapa_enlace,
     telefono_salon: crudos.telefono_salon,
     email_contacto: crudos.email_contacto,
     antelacion_horas: Number(crudos.antelacion_horas),

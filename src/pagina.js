@@ -65,7 +65,6 @@ function portada(s, { t }) {
     </svg>
     ${medio(s, 'portada__foto', { decorativo: true, prioritario: true })}
     <img class="portada__detalle" src="/img/detalle.webp" width="640" height="640" alt="" loading="lazy" decoding="async">
-    <span class="portada__kanji" aria-hidden="true">指圧</span>
   </div>
 </section>`;
 }
@@ -126,7 +125,6 @@ function franja(s) {
   return `<figure class="franja${s.media_tipo ? '' : ' franja--sin-foto'}" id="${ancla(s)}">
   ${medio(s, 'franja__media', { decorativo: true })}
   <figcaption>
-    <span class="franja__sello" aria-hidden="true">間</span>
     <p>${enLinea(s.titulo)}</p>
   </figcaption>
 </figure>`;
@@ -155,23 +153,55 @@ function empresas(s, { t }) {
 </section>`;
 }
 
-function reserva(s, { idioma, politica }) {
+const soloDigitos = (telefono) => telefono.replace(/[^\d+]/g, '');
+
+/** «¿Tienes dudas?»: el teléfono del salón, para llamar sin compromiso. */
+function llamada(ajustes, t) {
+  if (!ajustes.telefono_salon) return '';
+  return `<div class="llamada" id="llamada">
+      <div>
+        <p class="llamada__titulo">${t('llamada.titulo')}</p>
+        <p class="nota">${t('llamada.texto')}</p>
+      </div>
+      <a class="llamada__telefono" href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(ajustes.telefono_salon)}</a>
+    </div>`;
+}
+
+function reserva(s, { idioma, politica, ajustes, t }) {
   return `<section class="reserva" id="reservar" aria-labelledby="titulo-reserva">
   <div class="reserva__cabecera">
     ${antetitulo(s, 'antetitulo antetitulo--claro')}
     <h2 id="titulo-reserva">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
   </div>
-${rellenar(PANEL_RESERVA, idioma)}
+${rellenar(PANEL_RESERVA, idioma).replace('<!--llamada-->', () => llamada(ajustes, t))}
   ${politica ? plegable(politica) : ''}
 </section>`;
 }
 
-function contacto(s, { hijas, ajustes }) {
+/** Dirección en líneas: en los ajustes se separan con « · ». */
+const lineasDeDireccion = (direccion) => direccion.split(' · ').map((l) => l.trim()).filter(Boolean);
+
+/** Mapa de Google incrustado, centrado en la dirección (sin el piso, que confunde al buscador). */
+function mapa(ajustes, t) {
+  const calle = lineasDeDireccion(ajustes.direccion).join(', ').replace(/,?\s*\d+\s*[ºª°]?\s*(piso|planta)\b/i, '');
+  if (!calle) return '';
+  const url = `https://www.google.com/maps?q=${encodeURIComponent(calle)}&z=17&output=embed`;
+  return `<div class="contacto__mapa">
+    <iframe src="${esc(url)}" title="${t('contacto.mapa')}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+  </div>`;
+}
+
+/** Contacto: dirección, teléfono, correo, horario y mapa, todo junto. */
+function contacto(s, { hijas, ajustes, t }) {
+  const direccion = lineasDeDireccion(ajustes.direccion).map(esc).join('<br>');
   const vias = [
+    ajustes.telefono_salon ? `<a href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(ajustes.telefono_salon)}</a>` : '',
     ajustes.email_contacto ? `<a href="mailto:${esc(ajustes.email_contacto)}">${esc(ajustes.email_contacto)}</a>` : '',
-    ajustes.telefono_salon ? `<a href="tel:${esc(ajustes.telefono_salon.replace(/[^\d+]/g, ''))}">${esc(ajustes.telefono_salon)}</a>` : '',
   ].join('');
+  const comoLlegar = /^https:\/\//.test(ajustes.mapa_enlace ?? '')
+    ? `<a class="boton boton--bermellon" href="${esc(ajustes.mapa_enlace)}" target="_blank" rel="noopener noreferrer">${t('contacto.comoLlegar')}</a>`
+    : '';
   const recuadros = hijas.map((h) => `<div class="contacto__corporativo" id="${ancla(h)}">
     ${antetitulo(h, 'antetitulo antetitulo--claro')}
     <h3>${enLinea(h.titulo)}</h3>
@@ -179,12 +209,17 @@ function contacto(s, { hijas, ajustes }) {
     ${rico(h.texto)}
   </div>`).join('\n');
   return `<section class="contacto" id="${ancla(s)}" aria-labelledby="titulo-contacto">
-  <div class="contacto__dudas">
+  <div class="contacto__datos">
     ${antetitulo(s, 'antetitulo antetitulo--claro')}
     <h2 id="titulo-contacto">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
     <p class="contacto__vias">${vias}</p>
+    ${direccion ? `<address class="contacto__direccion">${direccion}</address>` : ''}
+    ${comoLlegar}
+    <h3 class="contacto__subtitulo">${t('contacto.horario')}</h3>
+    <dl class="horario__tabla"></dl>
   </div>
+  ${mapa(ajustes, t)}
   ${recuadros}
 </section>`;
 }
@@ -198,7 +233,7 @@ function horario(s, { ajustes }) {
     <p class="horario__direccion">${esc(ajustes.direccion)}</p>
     <p class="horario__telefono"${ajustes.telefono_salon ? '' : ' hidden'}>${esc(ajustes.telefono_salon)}</p>
   </div>
-  <dl class="horario__tabla" id="tabla-horario"></dl>
+  <dl class="horario__tabla"></dl>
 </section>`;
 }
 
@@ -216,6 +251,7 @@ function navegacion(visibles, t) {
   return [
     hay('masajes') ? `<a href="#masajes">${t('nav.masajes')}</a>` : '',
     hay('horario') ? `<a href="#horario">${t('nav.horario')}</a>` : '',
+    hay('contacto') ? `<a href="#contacto">${t('nav.contacto')}</a>` : '',
   ].join('\n      ');
 }
 

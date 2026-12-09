@@ -69,13 +69,6 @@ function pintarServicios() {
     const activo = estado.servicio === servicio.id;
     const nombre = t(`servicio.${servicio.id}`);
     const etiqueta = (duracion) => `${t('minutos', { n: duracion })}${precioDe(servicio.id, duracion)}`;
-    if (servicio.duraciones.length === 1) {
-      const [duracion] = servicio.duraciones;
-      return el('button', {
-        type: 'button', class: 'opcion', 'aria-pressed': String(activo),
-        onclick: () => elegirServicio(servicio.id, duracion),
-      }, el('strong', { text: nombre }), el('small', { text: etiqueta(duracion) }));
-    }
     return el('div', { class: `servicio${activo ? ' es-activo' : ''}` },
       el('p', { class: 'servicio__titulo', text: nombre }),
       el('div', { class: 'servicio__duraciones', role: 'group', 'aria-label': t('grupo.duracion', { servicio: nombre }) },
@@ -87,6 +80,19 @@ function pintarServicios() {
         }))));
   });
   $('lista-servicios').replaceChildren(...nodos);
+}
+
+/** Deja el paso 1 en una línea («Shiatsu Zen · 75 min · 60 €») cuando el masaje ya viene elegido de otra parte de la web. */
+function resumirMasaje() {
+  $('masaje-elegido-texto').textContent =
+    `${t(`servicio.${estado.servicio}`)} · ${t('minutos', { n: estado.duracion })}${precioDe(estado.servicio, estado.duracion)}`;
+  $('lista-servicios').hidden = true;
+  $('masaje-elegido').hidden = false;
+}
+
+function desplegarMasaje() {
+  $('masaje-elegido').hidden = true;
+  $('lista-servicios').hidden = false;
 }
 
 /* ---------- Paso 2: día ---------- */
@@ -245,7 +251,7 @@ function mostrarConfirmacion(cita) {
     ...cita.avisos.map((a) => el('li', { text: textoDeAviso(a) })),
     el('li', { text: t('confirmada.recordatorio') }));
   $('pasos').hidden = true;
-  $('llamada').hidden = true;
+  if ($('llamada')) $('llamada').hidden = true;
   avisar('aviso-general', null);
   const caja = $('confirmada');
   caja.hidden = false;
@@ -257,36 +263,17 @@ function reiniciar() {
   cambiar({ servicio: null, duracion: null, fecha: null, hora: null });
   $('confirmada').hidden = true;
   $('pasos').hidden = false;
-  $('llamada').hidden = false;
+  if ($('llamada')) $('llamada').hidden = false;
   ocultarDesde('masaje');
+  desplegarMasaje();
   pintarServicios();
   $('paso-masaje').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-/* ---------- «¿Tienes dudas? Te llamamos» ---------- */
-async function pedirLlamada(evento) {
-  evento.preventDefault();
-  const form = evento.currentTarget;
-  const boton = $('llamada-enviar');
-  const aviso = $('llamada-aviso');
-  boton.disabled = true;
-  try {
-    await api('/api/llamadas', { metodo: 'POST', cuerpo: Object.fromEntries(new FormData(form)) });
-    form.reset();
-    aviso.className = 'aviso aviso--ok';
-    aviso.textContent = t('llamada.hecho');
-  } catch (err) {
-    aviso.className = 'aviso';
-    aviso.textContent = err.message;
-  }
-  aviso.hidden = false;
-  boton.disabled = false;
-}
-
 /* ---------- Horario público ---------- */
 function pintarHorario() {
-  const tabla = $('tabla-horario');
-  if (!tabla) return; // la sección de horario puede estar oculta
+  const tablas = document.querySelectorAll('.horario__tabla');
+  if (tablas.length === 0) return; // puede no haber ninguna sección con horario a la vista
   // Los días seguidos con el mismo horario se muestran juntos: «Lunes – Viernes».
   const grupos = [];
   lista(idioma, 'dias').forEach((nombre, i) => {
@@ -301,19 +288,23 @@ function pintarHorario() {
     if (ultimo && ultimo.texto === texto) grupos[grupos.length - 1] = { ...ultimo, hasta: nombre };
     else grupos.push({ desde: nombre, hasta: nombre, texto });
   });
-  tabla.replaceChildren(...grupos.map(({ desde, hasta, texto }) => (
-    el('div', { class: `horario__fila${texto === '' ? ' es-cerrado' : ''}` },
-      el('dt', { text: desde === hasta ? desde : `${desde} – ${hasta}` }),
-      el('dd', { text: texto || t('horario.cerrado') }))
-  )));
+  for (const tabla of tablas) {
+    tabla.replaceChildren(...grupos.map(({ desde, hasta, texto }) => (
+      el('div', { class: `horario__fila${texto === '' ? ' es-cerrado' : ''}` },
+        el('dt', { text: desde === hasta ? desde : `${desde} – ${hasta}` }),
+        el('dd', { text: texto || t('horario.cerrado') }))
+    )));
+  }
 }
 
 /** Otra parte de la web pide abrir la reserva con un masaje ya elegido (y, si lo hay, un código de vale). */
 function reservarDesdeFuera({ servicio, duracion, vale = '' }) {
   if (!$('confirmada').hidden) reiniciar();
   elegirServicio(servicio, duracion);
+  // El masaje ya está elegido: se resume en una línea y se va directo al día.
+  resumirMasaje();
   if (vale) $('vale').value = vale;
-  $('reservar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('paso-masaje').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function iniciar() {
@@ -332,7 +323,7 @@ async function iniciar() {
   $('mes-anterior').addEventListener('click', () => moverMes(-1));
   $('mes-siguiente').addEventListener('click', () => moverMes(1));
   $('form-datos').addEventListener('submit', enviar);
-  $('form-llamada').addEventListener('submit', pedirLlamada);
+  $('masaje-cambiar').addEventListener('click', desplegarMasaje);
   $('otra-cita').addEventListener('click', reiniciar);
   document.addEventListener('pausatzen:reservar', (evento) => reservarDesdeFuera(evento.detail));
 

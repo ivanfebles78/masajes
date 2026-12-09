@@ -5,6 +5,10 @@
       <li class="paso" id="paso-masaje">
         <h3><span class="paso__n">1</span> {{paso.masaje}}</h3>
         <div class="opciones" id="lista-servicios" role="group" aria-label="{{grupo.masaje}}"></div>
+        <p class="elegido" id="masaje-elegido" hidden>
+          <span id="masaje-elegido-texto"></span>
+          <button type="button" class="elegido__cambiar" id="masaje-cambiar">{{paso.cambiar}}</button>
+        </p>
       </li>
 
       <li class="paso" id="paso-dia" hidden>
@@ -68,30 +72,5 @@
       <button type="button" class="boton boton--linea" id="otra-cita">{{confirmada.otra}}</button>
     </div>
 
-    <details class="llamada" id="llamada">
-      <summary>{{llamada.titulo}}</summary>
-      <form id="form-llamada" novalidate>
-        <p class="nota">{{llamada.texto}}</p>
-        <div class="campos-dos">
-          <div class="campo">
-            <label for="llamada-nombre">{{form.nombre}}</label>
-            <input id="llamada-nombre" name="nombre" type="text" autocomplete="name" maxlength="80" required>
-          </div>
-          <div class="campo">
-            <label for="llamada-telefono">{{form.telefono}}</label>
-            <input id="llamada-telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" required>
-          </div>
-        </div>
-        <div class="campo">
-          <label for="llamada-comentario">{{llamada.cuando}}</label>
-          <input id="llamada-comentario" name="comentario" type="text" maxlength="200">
-        </div>
-        <div class="trampa" aria-hidden="true">
-          <label for="llamada-web">{{form.trampa}}</label>
-          <input id="llamada-web" name="web" type="text" tabindex="-1" autocomplete="off">
-        </div>
-        <p class="aviso" id="llamada-aviso" role="status" hidden></p>
-        <button class="boton boton--tinta" type="submit" id="llamada-enviar">{{llamada.enviar}}</button>
-      </form>
-    </details>
+    <!--llamada-->
   </div>

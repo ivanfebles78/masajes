@@ -96,6 +96,7 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
       const ajustes = await leerAjustes(db).catch(() => AJUSTES_POR_DEFECTO);
       avisos = await notificador.enviarConfirmacion(cita, ajustes);
       await registrarAvisos(db, cita.id, avisos);
+      notificador.avisarAlSalonDeCita?.(cita, ajustes);
     } catch (err) {
       // La cita ya está guardada: un fallo de avisos no debe perderla.
       console.error('[citas] Error al notificar la cita', cita.id, err.message);
