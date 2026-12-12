@@ -751,3 +751,19 @@ test('el SMS sigue simulado aunque haya claves de WhatsApp', async () => {
   assert.deepEqual(avisos.map((a) => [a.canal, a.estado]), [['sms', 'simulado']]);
   assert.equal(peticiones.length, 0);
 });
+
+test('se puede reservar con cuatro meses de antelación; una web que tenía dos meses pasa a cuatro una sola vez', async () => {
+  const info = (await pedir('/api/info')).json.data;
+  assert.equal(info.ultimoDia, '2027-03-23'); // 120 días desde el lunes 23-11-2026
+
+  // Una instalación antigua, con 60 días guardados y sin la marca de la migración.
+  await db.query("UPDATE ajustes SET valor = '60' WHERE clave = 'max_dias'");
+  await db.query("DELETE FROM ajustes WHERE clave = 'migracion_plazo_cuatro_meses'");
+  await prepararBD(db, { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA });
+  assert.equal((await leerAjustes(db)).max_dias, 120);
+  // Si después se vuelve a poner 60 en el panel, se respeta.
+  await db.query("UPDATE ajustes SET valor = '60' WHERE clave = 'max_dias'");
+  await prepararBD(db, { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA });
+  assert.equal((await leerAjustes(db)).max_dias, 60);
+  await db.query("UPDATE ajustes SET valor = '120' WHERE clave = 'max_dias'");
+});

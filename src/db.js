@@ -98,6 +98,16 @@ async function migrarHorarioContinuo(db) {
   await db.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
 }
 
+// Se ejecuta una sola vez: el plazo para reservar pasa de dos a cuatro meses.
+// Solo se toca si seguía en los 60 días de partida; después manda el panel.
+async function migrarPlazoCuatroMeses(db) {
+  const marca = 'migracion_plazo_cuatro_meses';
+  const hecha = await db.query('SELECT 1 FROM ajustes WHERE clave = $1', [marca]);
+  if (hecha.rows.length > 0) return;
+  await db.query("UPDATE ajustes SET valor = '120' WHERE clave = 'max_dias' AND valor = '60'");
+  await db.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
+}
+
 async function sembrar(db, env) {
   const admins = await db.query('SELECT 1 FROM administradores LIMIT 1');
   if (admins.rows.length === 0) {
@@ -130,6 +140,7 @@ async function sembrar(db, env) {
       await db.query('UPDATE ajustes SET valor = $1 WHERE clave = $2 AND valor = $3', [ahora, clave, viejo]);
     }
   }
+  await migrarPlazoCuatroMeses(db);
 }
 
 export async function prepararBD(db, env = process.env) {

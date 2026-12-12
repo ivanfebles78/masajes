@@ -51,7 +51,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   telefono_salon: '+34 680 72 96 31',
   email_contacto: 'eiderlv@gmail.com',
   antelacion_horas: '2',
-  max_dias: '60',
+  max_dias: '120', // unos cuatro meses
   limpieza_min: '30',
 });
 
