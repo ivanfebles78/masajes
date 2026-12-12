@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { rutasEditor } from './editor.js';
 import { rutasValesAdmin } from './vales.js';
+import { guardarCalendarioId, validarCalendarioId } from '../agenda.js';
 import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { COSTE_BCRYPT } from '../db.js';
@@ -43,7 +44,7 @@ async function buscarAdmin(db, usuario) {
   return rows[0] ?? null;
 }
 
-export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos }) {
+export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos, agenda }) {
   const router = Router();
 
   const limiteLogin = limitar
@@ -142,6 +143,7 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos 
     let avisos = [];
     // De una cita ya pasada (anotada para el historial) no se avisa al cliente.
     const esFutura = cita.fecha >= ahoraEnSalon(ahora()).fecha;
+    if (esFutura) await agenda.anotar(db, cita); // nunca lanza
     if (datos.avisar && esFutura && (cita.email || cita.telefono)) {
       try {
         avisos = await notificador.enviarConfirmacion(cita, await leerAjustes(db));
@@ -158,11 +160,37 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos 
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) throw new ErrorValidacion('Cita no válida.');
     const { rows } = await db.query(
-      "UPDATE citas SET estado = 'cancelada' WHERE id = $1 AND estado = 'confirmada' RETURNING id",
+      "UPDATE citas SET estado = 'cancelada' WHERE id = $1 AND estado = 'confirmada' RETURNING id, google_evento_id",
       [id],
     );
     if (rows.length === 0) return res.status(404).json({ ok: false, error: 'La cita no existe o ya estaba cancelada.' });
+    if (await agenda.quitar(db, rows[0].google_evento_id)) {
+      await db.query('UPDATE citas SET google_evento_id = NULL WHERE id = $1', [id]);
+    }
     res.json({ ok: true });
+  });
+
+  // Enlace con Google Calendar (asistente de Ajustes).
+  router.get('/google-calendar', async (_req, res) => {
+    res.json({ ok: true, data: await agenda.estado(db) });
+  });
+
+  // Guarda la dirección del calendario solo si se puede escribir en él.
+  router.put('/google-calendar', async (req, res) => {
+    const calendario = validarCalendarioId(req.body?.calendario);
+    await agenda.probar(calendario);
+    await guardarCalendarioId(db, calendario);
+    res.json({ ok: true, data: await agenda.estado(db) });
+  });
+
+  router.delete('/google-calendar', async (_req, res) => {
+    await guardarCalendarioId(db, null);
+    res.json({ ok: true, data: await agenda.estado(db) });
+  });
+
+  router.post('/google-calendar/sincronizar', async (_req, res) => {
+    const resultado = await agenda.sincronizar(db, ahoraEnSalon(ahora()).fecha);
+    res.json({ ok: true, data: resultado });
   });
 
   router.use(rutasEditor({ db }));

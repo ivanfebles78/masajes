@@ -299,3 +299,24 @@
 .tratamiento { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.9rem 1.2rem; margin-bottom: 0.6rem; background: var(--blanco-roto); border: 1px solid var(--linea); }
 .tratamiento strong { font-family: var(--serif); font-size: 1.15rem; }
 .tratamiento small { display: block; color: var(--tinta-suave); }
+
+/* ---------- Enlace con Google Calendar (pestaña de ajustes) ---------- */
+.agenda { margin-top: 2rem; }
+.agenda__cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; }
+.agenda__cabecera h2 { margin: 0; }
+.agenda__estado { padding: 0.25rem 0.8rem; border: 1px solid var(--linea); border-radius: 99px; font-size: 0.85rem; background: var(--papel-hondo); }
+.agenda__estado.es-conectado { border-color: #2f7d5b; background: #e4f1ea; color: #1d5a40; }
+.agenda__estado.es-aviso { border-color: #b8860b; background: #fbf1d3; color: #6d4f00; }
+.agenda__pasos { list-style: none; margin: 1.6rem 0 0; padding: 0; counter-reset: paso; display: grid; gap: 1.2rem; }
+.agenda__paso { position: relative; padding: 0 0 0 3rem; counter-increment: paso; }
+.agenda__paso::before { content: counter(paso); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--linea); border-radius: 50%; font-family: var(--serif); background: var(--papel-hondo); }
+.agenda__paso.es-hecho::before { content: '✓'; border-color: #2f7d5b; background: #e4f1ea; color: #1d5a40; }
+.agenda__paso.es-bloqueado { opacity: 0.5; }
+.agenda__paso h3 { margin: 0.2rem 0 0.4rem; font-size: 1.1rem; }
+.agenda__paso p { margin: 0 0 0.6rem; }
+.agenda__ayuda { margin-top: 0.4rem; }
+.agenda__ayuda summary { cursor: pointer; text-decoration: underline; }
+.agenda__ayuda ol { margin: 0.8rem 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; }
+.agenda__correo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.agenda__correo code, .agenda__ayuda code { padding: 0.15rem 0.45rem; background: var(--papel-hondo); border: 1px solid var(--linea); overflow-wrap: anywhere; }
+.agenda__botones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }

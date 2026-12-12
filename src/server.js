@@ -5,6 +5,7 @@ import { conectarBD, prepararBD } from './db.js';
 import { crearNotificador } from './notificaciones.js';
 import { crearApp } from './app.js';
 import { crearPagos } from './pagos.js';
+import { crearAgenda } from './agenda.js';
 import { enviarRecordatorios } from './calendario.js';
 import { leerAjustes, registrarAvisos } from './servicio.js';
 
@@ -63,7 +64,9 @@ async function arrancar() {
   }
 
   const notificador = crearNotificador({ env });
-  const app = crearApp({ db, notificador, secretoSesion, produccion, saltosProxy, pagos, urlBase });
+  const agenda = crearAgenda({ env });
+  if (!agenda.configurada) console.warn('[agenda] GOOGLE_CALENDAR_CREDENTIALS sin configurar: las citas no se anotan en Google Calendar.');
+  const app = crearApp({ db, notificador, secretoSesion, produccion, saltosProxy, pagos, urlBase, agenda });
 
   // Recordatorio 24 horas antes de cada cita.
   const recordar = () => enviarRecordatorios({ db, notificador, leerAjustes, registrarAvisos })

@@ -182,6 +182,8 @@ CREATE INDEX IF NOT EXISTS citas_vale ON citas (vale_id) WHERE vale_id IS NOT NU
 -- Reservas: comentario del cliente y marca de recordatorio ya enviado.
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS comentario TEXT NOT NULL DEFAULT '';
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS recordatorio_en TIMESTAMPTZ;
+-- Evento de Google Calendar en el que está anotada la cita (ver src/agenda.js).
+ALTER TABLE citas ADD COLUMN IF NOT EXISTS google_evento_id TEXT;
 
 -- Pago por Bizum de un vale: sesión de pago abierta en Stripe.
 ALTER TABLE vales ADD COLUMN IF NOT EXISTS stripe_sesion TEXT;

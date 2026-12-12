@@ -33,7 +33,7 @@ function limitador(windowMs, limit, mensaje, activo) {
   });
 }
 
-export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
+export function rutasPublicas({ db, notificador, ahora, limitar, pagos, agenda }) {
   const router = Router();
   const limiteConsultas = limitador(VENTANA_MS, MAX_CONSULTAS, 'Demasiadas consultas. Prueba en unos minutos.', limitar);
   const limiteReservas = limitador(VENTANA_RESERVA_MS, MAX_RESERVAS, 'Demasiadas reservas desde tu conexión. Llámanos, por favor.', limitar);
@@ -91,6 +91,7 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
     }
     const datos = validarCita(req.body);
     const cita = await crearCita(db, datos, ahora());
+    await agenda.anotar(db, cita); // nunca lanza: la cita ya está guardada
 
     let avisos = [];
     try {

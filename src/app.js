@@ -10,6 +10,7 @@ import { rutasTienda, rutaWebhook } from './rutas/tienda.js';
 import { rutasWeb } from './rutas/web.js';
 import { rutasVales } from './rutas/vales.js';
 import { crearPagos } from './pagos.js';
+import { crearAgenda } from './agenda.js';
 
 const DIR_PUBLICO = fileURLToPath(new URL('../public', import.meta.url));
 const LIMITE_JSON = '40kb';
@@ -17,11 +18,11 @@ const LIMITE_JSON = '40kb';
 /**
  * @param {{ db: object, notificador: object, secretoSesion: string,
  *           produccion?: boolean, limitar?: boolean, saltosProxy?: number, ahora?: () => Date,
- *           pagos?: object, urlBase?: string }} opciones
+ *           pagos?: object, urlBase?: string, agenda?: object }} opciones
  */
 export function crearApp({
   db, notificador, secretoSesion, produccion = false, limitar = true, saltosProxy = 1, ahora = () => new Date(),
-  pagos = crearPagos({ env: {} }), urlBase = '',
+  pagos = crearPagos({ env: {} }), urlBase = '', agenda = crearAgenda({ env: {} }),
 }) {
   // Dirección pública para volver de Stripe. Fija por configuración en
   // producción; en desarrollo se deduce de la petición.
@@ -68,8 +69,8 @@ export function crearApp({
   app.use('/api/admin', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos }));
-  app.use('/api', rutasPublicas({ db, notificador, ahora, limitar, pagos }));
+  }, rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos, agenda }));
+  app.use('/api', rutasPublicas({ db, notificador, ahora, limitar, pagos, agenda }));
   app.use('/api', rutasTienda({ db, pagos, notificador, limitar, urlPublica }));
   app.use('/api', rutasVales({ db, limitar, pagos, notificador, urlPublica, ahora }));
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'No encontrado.' }));

@@ -225,10 +225,55 @@
             <button class="boton boton--tinta" type="submit">Cambiar contraseña</button>
           </form>
         </div>
+
+        <section class="tarjeta agenda" id="agenda" aria-labelledby="agenda-titulo">
+          <div class="agenda__cabecera">
+            <h2 id="agenda-titulo">Google Calendar</h2>
+            <span class="agenda__estado" id="agenda-estado">Comprobando…</span>
+          </div>
+          <p class="nota">Cada cita reservada en la web (o creada aquí) se anota sola en el calendario de Google que elijas. Si la cancelas, se borra.</p>
+
+          <ol class="agenda__pasos">
+            <li class="agenda__paso" id="agenda-paso-1">
+              <h3>Clave de Google en el servidor</h3>
+              <p id="agenda-clave-texto"></p>
+              <details class="agenda__ayuda" id="agenda-ayuda">
+                <summary>Cómo conseguir la clave (una sola vez, unos 10 minutos)</summary>
+                <ol>
+                  <li>Entra en <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">console.cloud.google.com</a> con una cuenta de Google y crea un proyecto (por ejemplo «PausatZen»).</li>
+                  <li>En «API y servicios › Biblioteca» busca <strong>Google Calendar API</strong> y pulsa «Habilitar».</li>
+                  <li>En «API y servicios › Credenciales» pulsa «Crear credenciales › Cuenta de servicio», ponle un nombre y termina (sin roles).</li>
+                  <li>Abre esa cuenta de servicio, pestaña «Claves» › «Agregar clave › Crear clave nueva › JSON». Se descarga un fichero.</li>
+                  <li>En Railway, servicio de la web › «Variables», crea <code>GOOGLE_CALENDAR_CREDENTIALS</code> y pega dentro el contenido entero de ese fichero. Railway reinicia la web sola.</li>
+                  <li>Vuelve aquí y recarga la página.</li>
+                </ol>
+                <p class="nota">Ese fichero es una contraseña: no lo envíes por correo ni lo subas a ningún sitio más.</p>
+              </details>
+            </li>
+            <li class="agenda__paso" id="agenda-paso-2">
+              <h3>Compartir el calendario</h3>
+              <p>En Google Calendar (desde un ordenador), en el calendario de la terapeuta: «Configuración y uso compartido» › «Compartir con determinadas personas» › «Añadir personas», con el permiso <strong>«Hacer cambios en los eventos»</strong>, esta dirección:</p>
+              <p class="agenda__correo"><code id="agenda-correo">—</code> <button type="button" class="boton-mini boton-mini--neutro" id="agenda-copiar">Copiar</button></p>
+            </li>
+            <li class="agenda__paso" id="agenda-paso-3">
+              <h3>Conectar</h3>
+              <form id="form-agenda" novalidate>
+                <div class="campo"><label for="agenda-calendario">Dirección del calendario (normalmente, el Gmail de la terapeuta)</label><input id="agenda-calendario" name="calendario" type="email" maxlength="200" placeholder="nombre@gmail.com" autocomplete="off" required></div>
+                <p class="nota">Al guardar se hace una prueba real: se anota un evento de prueba y se borra al momento.</p>
+                <div class="agenda__botones">
+                  <button class="boton boton--bermellon" type="submit" id="agenda-guardar">Guardar y probar la conexión</button>
+                  <button class="boton-mini boton-mini--neutro" type="button" id="agenda-sincronizar" hidden>Pasar al calendario las citas ya reservadas</button>
+                  <button class="boton-mini" type="button" id="agenda-desconectar" hidden>Desconectar</button>
+                </div>
+              </form>
+            </li>
+          </ol>
+        </section>
       </section>
     </main>
   </div>
 
   <script type="module" src="/admin/admin.js"></script>
+  <script type="module" src="/admin/agenda.js"></script>
 </body>
 </html>
