@@ -373,6 +373,7 @@ const REGLAS_AJUSTES = {
   nombre_salon: { tipo: 'texto', min: 1, max: 80 },
   direccion: { tipo: 'texto', min: 0, max: 160 },
   mapa_enlace: { tipo: 'enlace', min: 0, max: 300 },
+  instagram_enlace: { tipo: 'enlace', min: 0, max: 300 },
   telefono_salon: { tipo: 'texto', min: 0, max: 30 },
   email_contacto: { tipo: 'correo', min: 0, max: 120 },
   antelacion_horas: { tipo: 'entero', min: 0, max: 72 },

@@ -384,6 +384,7 @@ function pintarAjustes(ajustes) {
   $('aj-nombre').value = ajustes.nombre_salon;
   $('aj-direccion').value = ajustes.direccion;
   $('aj-mapa').value = ajustes.mapa_enlace;
+  $('aj-instagram').value = ajustes.instagram_enlace;
   $('aj-telefono').value = ajustes.telefono_salon;
   $('aj-email').value = ajustes.email_contacto;
   $('aj-antelacion').value = ajustes.antelacion_horas;

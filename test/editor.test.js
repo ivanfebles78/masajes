@@ -130,6 +130,62 @@ test('las fotos de la portada y de la franja no llevan símbolos encima', async 
   assert.ok(!html.includes('portada__kanji') && !html.includes('franja__sello'));
 });
 
+test('la portada es un collage: sus dos fotos pequeñas se cambian u ocultan desde el panel', async () => {
+  const html = await web();
+  assert.ok(html.includes('<img class="portada__sala" src="/img/shiatsu.webp" alt=""'));
+  assert.ok(html.includes('<img class="portada__detalle" src="/img/detalle.webp" alt=""'));
+  // La etiqueta sobre las fotos sale del primer masaje, y debajo de los botones van las garantías.
+  assert.ok(html.includes('<p class="portada__etiqueta"><span>Shiatsu Zen</span>75 minutos</p>'));
+  assert.ok(html.includes('<li>Sin pago por adelantado</li>') && html.includes('<li>Estella - Lizarra</li>'));
+
+  const pequena = await porClave('portada-foto-pequena');
+  assert.equal(pequena.nombre, 'Portada · foto pequeña');
+  assert.equal(pequena.dentro_de, 'portada');
+  const subida = await pedir('/api/admin/medios', { metodo: 'POST', crudo: PNG });
+  const url = subida.json.data.url;
+  const cambio = await pedir(`/api/admin/secciones/${pequena.id}`, {
+    metodo: 'PUT', cuerpo: { ...campos(pequena), media_tipo: 'imagen', media_url: url },
+  });
+  assert.equal(cambio.status, 200);
+  assert.ok((await web()).includes(`<img class="portada__detalle" src="${url}" alt=""`));
+
+  await pedir(`/api/admin/secciones/${pequena.id}`, { metodo: 'PUT', cuerpo: { ...campos(pequena), visible: false } });
+  assert.ok(!(await web()).includes('portada__detalle'));
+  await pedir(`/api/admin/secciones/${pequena.id}`, { metodo: 'PUT', cuerpo: campos(pequena) });
+  assert.ok((await web()).includes('<img class="portada__detalle" src="/img/detalle.webp"'));
+});
+
+test('cada masaje enseña su primer párrafo y pliega el resto en «Leer más»', async () => {
+  const html = await web();
+  const shiatsu = trozo(html, 'id="ficha-shiatsu"', '</article>');
+  assert.ok(shiatsu.includes('<details class="ficha__mas"><summary>Leer más</summary>'));
+  assert.ok(shiatsu.indexOf('Una experiencia de cuidado integral') < shiatsu.indexOf('ficha__mas'));
+  assert.ok(shiatsu.indexOf('ficha__mas') < shiatsu.indexOf('class="tarifas"'));
+  // La frase de regalo va en una banda propia, bajo las fichas.
+  assert.ok(html.includes('<p class="regalo__titulo">Para regalar</p>'));
+});
+
+test('el móvil tiene menú desplegable y una barra fija para reservar o llamar; el pie reúne los datos', async () => {
+  const html = await web();
+  assert.ok(html.includes('id="menu-boton" aria-expanded="false" aria-controls="menu"'));
+  const desde = (marca, cierre) => html.slice(html.indexOf(marca), html.indexOf(cierre, html.indexOf(marca)));
+  const barra = desde('id="barra-movil"', '</div>');
+  assert.ok(barra.includes('href="#reservar"') && barra.includes('href="tel:+34680729631"'));
+  const pie = desde('<footer class="pie pie--completo">', '</footer>');
+  assert.ok(pie.includes('Plaza Santiago 18, 2º piso') && pie.includes('href="#contacto"') && pie.includes('href="/admin/"'));
+  assert.ok(html.includes('<script type="module" src="/js/pagina.js"></script>'));
+});
+
+test('el icono de Instagram sale del enlace de los ajustes, en contacto y en el pie', async () => {
+  const enlace = 'href="https://www.instagram.com/shiatsuzen_eider" target="_blank" rel="noopener noreferrer" aria-label="Instagram"';
+  const html = await web();
+  assert.equal(html.split(enlace).length - 1, 2);
+  assert.equal((await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { instagram_enlace: 'javascript:alert(1)' } })).status, 400);
+  await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { instagram_enlace: '' } });
+  assert.ok(!(await web()).includes('aria-label="Instagram"'));
+  await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { instagram_enlace: 'https://www.instagram.com/shiatsuzen_eider' } });
+});
+
 test('en el diálogo de un masaje, «Reservar cita» va antes que «Regalarlo»', async () => {
   const html = await web();
   assert.ok(html.indexOf('id="opcion-reservar"') < html.indexOf('id="opcion-regalar"'));

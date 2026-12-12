@@ -102,9 +102,10 @@ test('la web se sirve en español, inglés y euskera con su contenido traducido'
   assert.ok(en.includes('Booking policy.') && en.includes('Confirm appointment') && en.includes('75-minute session'));
   assert.ok(eu.includes('Erreserba-politika.') && eu.includes('Baieztatu hitzordua') && eu.includes('75 minutuko saioa'));
   // Selector de idioma y enlaces alternativos para buscadores.
-  assert.match(es, /<a href="\/en" lang="en" hreflang="en" title="English"><svg class="bandera"[^]*?<\/svg><span>EN<\/span><\/a>/);
-  assert.match(en, /<a href="\/en" lang="en" hreflang="en" title="English" aria-current="true"><svg class="bandera"/);
-  assert.equal(es.match(/class="bandera"/g).length, 3);
+  // Sin banderas: cada idioma se nombra con sus siglas.
+  assert.ok(es.includes('<a href="/en" lang="en" hreflang="en" title="English">ENG</a>'));
+  assert.ok(en.includes('<a href="/en" lang="en" hreflang="en" title="English" aria-current="true">ENG</a>'));
+  assert.ok(es.includes('>ESP</a>') && es.includes('>EUS</a>') && !es.includes('class="bandera"'));
   assert.ok(es.includes('<link rel="alternate" hreflang="eu" href="https://pausatzen.test/eu">'));
   assert.equal((await pedir('/fr')).status, 404);
 });

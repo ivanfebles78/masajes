@@ -47,6 +47,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   nombre_salon: 'PausatZen',
   direccion: 'Plaza Santiago 18, 2º piso · 31200 Estella - Lizarra',
   mapa_enlace: 'https://maps.app.goo.gl/6KuSZHsFfMLJRfCq8',
+  instagram_enlace: 'https://www.instagram.com/shiatsuzen_eider',
   telefono_salon: '+34 680 72 96 31',
   email_contacto: 'eiderlv@gmail.com',
   antelacion_horas: '2',

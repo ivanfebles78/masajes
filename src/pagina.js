@@ -7,8 +7,9 @@ const leer = (nombre) => readFileSync(new URL(`./plantillas/${nombre}`, import.m
 const PANEL_RESERVA = leer('reserva.html');
 const DIALOGO_ELEGIR = leer('elegir.html');
 const DOSIER_EMPRESAS = '/docs/pausatzen-empresas.pdf';
+// Foto de la sección de empresas mientras el administrador no suba la suya.
+const FOTO_EMPRESAS = '<img class="empresas__media" src="/img/camilla.webp" alt="" loading="lazy" decoding="async">';
 
-const NUMERALES = ['一', '二', '三', '四', '五', '六'];
 // «55 €» si el importe es redondo; «62,50 €» si lleva céntimos.
 const formatoEuros = (decimales) => new Intl.NumberFormat('es-ES', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: decimales, maximumFractionDigits: decimales,
@@ -47,7 +48,29 @@ function medio(s, clase, { decorativo = false, prioritario = false } = {}) {
   return '';
 }
 
-function portada(s, { t }) {
+/** Lista corta de garantías: «Sin pago por adelantado», etc. */
+const garantias = (textos, clase = 'garantias') => {
+  const filas = textos.filter(Boolean).map((texto) => `<li>${texto}</li>`).join('');
+  return filas ? `<ul class="${clase}">${filas}</ul>` : '';
+};
+
+/** Población del salón, sacada de la última línea de la dirección («31200 Estella - Lizarra»). */
+const poblacion = (direccion) => (lineasDeDireccion(direccion).at(-1) ?? '').replace(/^\d{5}\s*/, '');
+
+/** Portada: titular a la izquierda y, a la derecha, un collage de fotos del salón. */
+/** Foto del collage de la portada: una sección hija que el administrador cambia u oculta. */
+function fotoDePortada(hijas, clave, clase) {
+  const hija = hijas.find((h) => h.clave === clave);
+  if (!hija?.media_tipo) return '';
+  return hija.media_tipo === 'imagen'
+    ? `<img class="${clase}" src="${esc(hija.media_url)}" alt="" loading="lazy" decoding="async">`
+    : medio(hija, clase, { decorativo: true });
+}
+
+function portada(s, { t, ajustes, destacado, hijas }) {
+  const etiqueta = destacado
+    ? `<p class="portada__etiqueta"><span>${esc(sinMarcas(destacado.titulo))}</span>${esc(destacado.antetitulo)}</p>`
+    : '';
   return `<section class="portada" id="${ancla(s)}" aria-labelledby="titulo-portada">
   <div class="portada__texto">
     ${antetitulo(s)}
@@ -57,14 +80,16 @@ function portada(s, { t }) {
       <a class="boton boton--bermellon" href="#reservar">${t('portada.reservar')}</a>
       <a class="enlace-flecha" href="#masajes">${t('portada.ver')}</a>
     </div>
+    ${garantias([t('garantia.online'), t('garantia.pago'), esc(poblacion(ajustes.direccion))])}
   </div>
   <div class="portada__arte">
     <svg class="enso" viewBox="0 0 400 400" role="presentation" aria-hidden="true">
       <path d="M318 96C262 28 150 22 86 88 22 154 26 262 92 322c66 60 172 56 232-10 44-48 54-118 30-176" fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
-      <path d="M350 130c4 10 6 16 8 26" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" opacity=".55"/>
     </svg>
     ${medio(s, 'portada__foto', { decorativo: true, prioritario: true })}
-    <img class="portada__detalle" src="/img/detalle.webp" width="640" height="640" alt="" loading="lazy" decoding="async">
+    ${fotoDePortada(hijas, 'portada-foto-mediana', 'portada__sala')}
+    ${fotoDePortada(hijas, 'portada-foto-pequena', 'portada__detalle')}
+    ${etiqueta}
   </div>
 </section>`;
 }
@@ -82,27 +107,40 @@ function tarifas(servicio, { productos, t, idioma }) {
   return `<ul class="tarifas" aria-label="${t('tarifas.de', { servicio: traducir(idioma, `servicio.${servicio}`) })}">${filas}</ul>`;
 }
 
-function ficha(s, indice, contexto) {
+/** Ficha de un masaje: el primer párrafo a la vista y el resto plegado en «Leer más». */
+function ficha(s, contexto) {
   const servicio = s.clave.replace('ficha-', '');
-  return `<article class="ficha ${indice % 2 === 0 ? 'ficha--grande' : 'ficha--desplazada'}" id="${ancla(s)}">
+  const [entrada = '', ...resto] = s.texto.replace(/\r\n?/g, '\n').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+  const mas = resto.length > 0
+    ? `<details class="ficha__mas"><summary>${contexto.t('ficha.mas')}</summary><div class="ficha__resto">${rico(resto.join('\n\n'))}</div></details>`
+    : '';
+  return `<article class="ficha" id="${ancla(s)}">
   ${medio(s, 'ficha__foto')}
-  <span class="ficha__numero" aria-hidden="true">${NUMERALES[indice] ?? ''}</span>
-  <h3>${enLinea(s.titulo)}</h3>
-  ${antetitulo(s, 'ficha__duracion')}
-  ${rico(s.texto)}
-  ${tarifas(servicio, contexto)}
+  <div class="ficha__cuerpo">
+    ${antetitulo(s, 'ficha__duracion')}
+    <h3>${enLinea(s.titulo)}</h3>
+    ${rico(entrada)}
+    ${mas}
+    ${tarifas(servicio, contexto)}
+  </div>
 </article>`;
 }
 
 function masajes(s, contexto) {
   const regalo = s.texto.trim()
-    ? `<div class="masajes__regalo"><span aria-hidden="true">贈</span><div>${rico(s.texto)}</div></div>`
+    ? `<aside class="regalo">
+    <span class="marca__hoja" aria-hidden="true"></span>
+    <div>
+      <p class="regalo__titulo">${contexto.t('masajes.regalo')}</p>
+      <div class="regalo__texto">${rico(s.texto)}</div>
+    </div>
+  </aside>`
     : '';
   return `<section class="masajes" id="${ancla(s)}" aria-labelledby="titulo-masajes">
   ${antetitulo(s)}
   <h2 id="titulo-masajes">${enLinea(s.titulo)}</h2>
   <div class="masajes__rejilla">
-    ${contexto.hijas.map((h, i) => ficha(h, i, contexto)).join('\n')}
+    ${contexto.hijas.map((h) => ficha(h, contexto)).join('\n')}
   </div>
   ${regalo}
 </section>`;
@@ -149,11 +187,19 @@ function empresas(s, { t }) {
     ${rico(s.texto)}
     <a class="boton boton--bermellon" href="${DOSIER_EMPRESAS}" download="PausatZen-empresas.pdf" type="application/pdf">${t('empresas.descargar')}</a>
   </div>
-  ${medio(s, 'empresas__media')}
+  ${s.media_tipo ? medio(s, 'empresas__media') : FOTO_EMPRESAS}
 </section>`;
 }
 
 const soloDigitos = (telefono) => telefono.replace(/[^\d+]/g, '');
+
+const ICONO_INSTAGRAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="0.6" fill="currentColor"/></svg>';
+
+/** Icono de Instagram que abre el perfil del salón (si hay enlace en los ajustes). */
+function instagram(ajustes) {
+  if (!/^https:\/\//.test(ajustes.instagram_enlace ?? '')) return '';
+  return `<a class="red" href="${esc(ajustes.instagram_enlace)}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">${ICONO_INSTAGRAM}</a>`;
+}
 
 /** Teléfono tal como se enseña: el prefijo de país entre paréntesis, «(+34) 680 72 96 31». */
 export const telefonoVisible = (telefono) => telefono.trim().replace(/^\+(\d{1,3})[\s.-]+/, '(+$1) ');
@@ -176,6 +222,7 @@ function reserva(s, { idioma, politica, ajustes, t }) {
     ${antetitulo(s, 'antetitulo antetitulo--claro')}
     <h2 id="titulo-reserva">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
+    ${garantias([t('garantia.confirmacion'), t('garantia.individual')])}
   </div>
 ${rellenar(PANEL_RESERVA, idioma).replace('<!--llamada-->', () => llamada(ajustes, t))}
   ${politica ? plegable(politica) : ''}
@@ -201,19 +248,20 @@ function contacto(s, { hijas, ajustes, t }) {
   const vias = [
     ajustes.telefono_salon ? `<a href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(telefonoVisible(ajustes.telefono_salon))}</a>` : '',
     ajustes.email_contacto ? `<a href="mailto:${esc(ajustes.email_contacto)}">${esc(ajustes.email_contacto)}</a>` : '',
+    instagram(ajustes),
   ].join('');
   const comoLlegar = /^https:\/\//.test(ajustes.mapa_enlace ?? '')
     ? `<a class="boton boton--bermellon" href="${esc(ajustes.mapa_enlace)}" target="_blank" rel="noopener noreferrer">${t('contacto.comoLlegar')}</a>`
     : '';
   const recuadros = hijas.map((h) => `<div class="contacto__corporativo" id="${ancla(h)}">
-    ${antetitulo(h, 'antetitulo antetitulo--claro')}
+    ${antetitulo(h)}
     <h3>${enLinea(h.titulo)}</h3>
     ${medio(h, 'bloque__media')}
     ${rico(h.texto)}
   </div>`).join('\n');
   return `<section class="contacto" id="${ancla(s)}" aria-labelledby="titulo-contacto">
   <div class="contacto__datos">
-    ${antetitulo(s, 'antetitulo antetitulo--claro')}
+    ${antetitulo(s)}
     <h2 id="titulo-contacto">${enLinea(s.titulo)}</h2>
     ${rico(s.texto)}
     <p class="contacto__vias">${vias}</p>
@@ -258,27 +306,45 @@ function navegacion(visibles, t) {
   ].join('\n      ');
 }
 
-// Banderas del selector de idioma, dibujadas en SVG (sin ficheros ni peticiones extra).
-const svgBandera = (caja, contenido) => (
-  `<svg class="bandera" viewBox="${caja}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${contenido}</svg>`
-);
-const BANDERAS = Object.freeze({
-  es: svgBandera('0 0 30 20', '<path fill="#AA151B" d="M0 0h30v20H0z"/><path fill="#F1BF00" d="M0 5h30v10H0z"/>'),
-  en: svgBandera('0 0 60 30', '<clipPath id="uk-marco"><path d="M0 0v30h60V0z"/></clipPath>'
-    + '<clipPath id="uk-aspas"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath>'
-    + '<g clip-path="url(#uk-marco)"><path fill="#012169" d="M0 0v30h60V0z"/>'
-    + '<path stroke="#fff" stroke-width="6" d="M0 0l60 30M60 0L0 30"/>'
-    + '<path stroke="#C8102E" stroke-width="4" clip-path="url(#uk-aspas)" d="M0 0l60 30M60 0L0 30"/>'
-    + '<path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/>'
-    + '<path stroke="#C8102E" stroke-width="6" d="M30 0v30M0 15h60"/></g>'),
-  eu: svgBandera('0 0 50 28', '<path fill="#D52B1E" d="M0 0h50v28H0z"/>'
-    + '<path stroke="#009B48" stroke-width="4.3" d="M0 0l50 28M50 0L0 28"/>'
-    + '<path stroke="#fff" stroke-width="4.3" d="M25 0v28M0 14h50"/>'),
-});
+/** Pie: marca, dirección y vías de contacto, y los enlaces principales. */
+function pie({ ajustes, visibles, marca, t }) {
+  const direccion = lineasDeDireccion(ajustes.direccion).map(esc).join('<br>');
+  const vias = [
+    ajustes.telefono_salon ? `<a href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${esc(telefonoVisible(ajustes.telefono_salon))}</a>` : '',
+    ajustes.email_contacto ? `<a href="mailto:${esc(ajustes.email_contacto)}">${esc(ajustes.email_contacto)}</a>` : '',
+  ].filter(Boolean).join('<br>');
+  return `  <footer class="pie pie--completo">
+    <div class="pie__marca">
+      <span class="marca__hoja" aria-hidden="true"></span>
+      <p class="pie__nombre">${marca}</p>
+    </div>
+    <address class="pie__datos">${[direccion, vias].filter(Boolean).join('<br>')}</address>
+    <nav class="pie__enlaces" aria-label="${t('pie.navegacion')}">
+      ${navegacion(visibles, t)}
+      <a href="#reservar">${t('portada.reservar')}</a>
+      ${instagram(ajustes) ? `<div class="pie__redes">${instagram(ajustes)}</div>` : ''}
+    </nav>
+    <p class="pie__legal"><span>© ${new Date().getFullYear()} ${esc(ajustes.nombre_salon)}</span><a href="/admin/">${t('pie.admin')}</a></p>
+  </footer>`;
+}
+
+/** En el móvil, reservar y llamar siempre a mano, en una barra fija abajo. */
+function barraMovil(ajustes, t) {
+  const llamar = ajustes.telefono_salon
+    ? `<a class="boton boton--linea" href="tel:${esc(soloDigitos(ajustes.telefono_salon))}">${t('barra.llamar')}</a>`
+    : '';
+  return `  <div class="barra-movil" id="barra-movil">
+    <a class="boton boton--bermellon" href="#reservar">${t('portada.reservar')}</a>
+    ${llamar}
+  </div>`;
+}
+
+// Cómo se nombra cada idioma en el selector.
+const SIGLAS_IDIOMA = Object.freeze({ es: 'ESP', en: 'ENG', eu: 'EUS' });
 
 function selectorDeIdioma(idioma, t) {
   const enlaces = IDIOMAS.map((codigo) => (
-    `<a href="${rutaDeIdioma(codigo)}" lang="${codigo}" hreflang="${codigo}" title="${esc(NOMBRE_IDIOMA[codigo])}"${codigo === idioma ? ' aria-current="true"' : ''}>${BANDERAS[codigo]}<span>${codigo.toUpperCase()}</span></a>`
+    `<a href="${rutaDeIdioma(codigo)}" lang="${codigo}" hreflang="${codigo}" title="${esc(NOMBRE_IDIOMA[codigo])}"${codigo === idioma ? ' aria-current="true"' : ''}>${SIGLAS_IDIOMA[codigo] ?? codigo.toUpperCase()}</a>`
   )).join('');
   return `<div class="idiomas" role="group" aria-label="${t('nav.idioma')}">${enlaces}</div>`;
 }
@@ -293,9 +359,10 @@ export function renderPagina({ ajustes, secciones, productos, idioma = 'es', url
   // La política de reservas no es una sección aparte: se pliega bajo el agendador.
   const politica = visibles.find((s) => s.clave === 'politica' && s.dentro_de === null) ?? null;
   const principales = visibles.filter((s) => s.dentro_de === null && s !== politica);
+  const destacado = visibles.find((s) => s.dentro_de === 'masajes') ?? null;
   const cuerpo = principales.map((s) => {
     const hijas = visibles.filter((h) => h.dentro_de === s.clave && s.clave !== null);
-    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t, politica });
+    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t, politica, destacado });
   }).join('\n\n');
 
   const principal = principales.find((s) => s.tipo === 'portada');
@@ -331,7 +398,8 @@ export function renderPagina({ ajustes, secciones, productos, idioma = 'es', url
       <span class="marca__hoja" aria-hidden="true"></span>
       <span class="marca__nombre">${marca}</span>
     </a>
-    <nav aria-label="${t('nav.principal')}">
+    <button type="button" class="menu-boton" id="menu-boton" aria-expanded="false" aria-controls="menu" aria-label="${t('nav.menu')}"><span></span></button>
+    <nav aria-label="${t('nav.principal')}" id="menu">
       ${navegacion(visibles, t)}
       ${selectorDeIdioma(idioma, t)}
       <a class="boton boton--tinta" href="#reservar">${t('nav.reservar')}</a>
@@ -342,15 +410,15 @@ export function renderPagina({ ajustes, secciones, productos, idioma = 'es', url
 ${cuerpo}
   </main>
 
-  <footer class="pie">
-    <p>${marca} · Estella</p>
-    <a href="/admin/">${t('pie.admin')}</a>
-  </footer>
+${pie({ ajustes, visibles, marca, t })}
+
+${barraMovil(ajustes, t)}
 
 ${rellenar(DIALOGO_ELEGIR, idioma)}
 
   <script type="module" src="/js/reserva.js"></script>
   <script type="module" src="/js/elegir.js"></script>
+  <script type="module" src="/js/pagina.js"></script>
 </body>
 </html>
 `;

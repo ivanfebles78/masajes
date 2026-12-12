@@ -106,6 +106,18 @@ export async function sembrarSecciones(db) {
     }
     await tx.query("UPDATE secciones SET visible = FALSE WHERE clave = 'horario'");
   });
+
+  // Portada en collage: sus dos fotos pequeñas son secciones hijas, para poder
+  // cambiarlas desde el panel como cualquier otra foto.
+  await unaVez(db, 'migracion_fotos_portada', async (tx) => {
+    for (const s of SECCIONES_INICIALES.filter((x) => x.dentro_de === 'portada')) {
+      await tx.query(
+        `INSERT INTO secciones (clave, tipo, dentro_de, titulo, media_tipo, media_url)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (clave) DO NOTHING`,
+        [s.clave, s.tipo, s.dentro_de, s.titulo, s.media_tipo, s.media_url],
+      );
+    }
+  });
 }
 
 /**

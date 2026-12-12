@@ -20,6 +20,13 @@ export const SECCIONES_INICIALES = Object.freeze([
     media_tipo: 'imagen',
     media_url: '/img/portada.webp',
   }),
+  // Fotos del collage de la portada: solo cuenta su imagen, que se cambia desde el panel.
+  hija('portada-foto-mediana', 'portada', {
+    titulo: 'Foto mediana de la portada', media_tipo: 'imagen', media_url: '/img/shiatsu.webp',
+  }),
+  hija('portada-foto-pequena', 'portada', {
+    titulo: 'Foto pequeña de la portada', media_tipo: 'imagen', media_url: '/img/detalle.webp',
+  }),
   fija('masajes', {
     antetitulo: 'Los masajes',
     titulo: 'Dos maneras de soltar.',
@@ -242,6 +249,8 @@ Deskargatu txostena informazio guztiarekin eta idatzi iezadazu neurrira egindako
 /** Nombre con el que el panel presenta cada sección fija. */
 export const NOMBRE_SECCION = Object.freeze({
   portada: 'Portada',
+  'portada-foto-mediana': 'Portada · foto mediana',
+  'portada-foto-pequena': 'Portada · foto pequeña',
   masajes: 'Masajes (cabecera y tarifas)',
   'ficha-shiatsu': 'Ficha · Shiatsu Zen',
   'ficha-camilla': 'Ficha · Masaje en camilla',
