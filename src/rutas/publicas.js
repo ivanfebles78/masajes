@@ -1,7 +1,8 @@
 // API pública: información del salón, disponibilidad por turno y reserva.
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { AJUSTES_POR_DEFECTO, SERVICIOS, TURNOS } from '../config.js';
+import { AJUSTES_POR_DEFECTO, TURNOS } from '../config.js';
+import { servicios } from '../tratamientos.js';
 import { leerProductos } from '../catalogo.js';
 import { validarCita, validarConsulta, validarLlamada } from '../validacion.js';
 import { diasEspeciales, llamadasPendientes, pedirLlamada } from '../calendario.js';
@@ -49,7 +50,7 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos }) {
         nombre: ajustes.nombre_salon,
         direccion: ajustes.direccion,
         telefono: ajustes.telefono_salon,
-        servicios: SERVICIOS,
+        servicios: servicios(),
         turnos: TURNOS,
         productos,
         pagoOnline: pagos.activo,

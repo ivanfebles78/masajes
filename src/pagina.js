@@ -96,7 +96,7 @@ function portada(s, { t, ajustes, destacado, hijas }) {
 
 function tarifas(servicio, { productos, t, idioma }) {
   const filas = productos.filter((p) => p.servicio === servicio).map((p) => {
-    const nombre = t(`producto.${p.id}`);
+    const nombre = p.extra ? t('producto.sesion', { n: p.duracion }) : t(`producto.${p.id}`);
     const nota = p.nota ? `<small>${t(`nota.${p.id}`)}</small>` : '';
     return `<li class="tarifa">
       <div class="tarifa__texto"><span class="tarifa__nombre">${nombre}</span>${nota}</div>
@@ -104,7 +104,10 @@ function tarifas(servicio, { productos, t, idioma }) {
       <button type="button" class="tarifa__anadir" data-producto="${esc(p.id)}" aria-label="${t('tarifa.elegir')}: ${nombre}">${t('tarifa.elegir')}</button>
     </li>`;
   }).join('');
-  return `<ul class="tarifas" aria-label="${t('tarifas.de', { servicio: traducir(idioma, `servicio.${servicio}`) })}">${filas}</ul>`;
+  // Los tratamientos añadidos desde el panel llevan su propio nombre; los fijos se traducen.
+  const anadido = productos.find((p) => p.servicio === servicio && p.extra);
+  const nombreServicio = anadido ? anadido.nombre_servicio : traducir(idioma, `servicio.${servicio}`);
+  return `<ul class="tarifas" aria-label="${t('tarifas.de', { servicio: nombreServicio })}">${filas}</ul>`;
 }
 
 /** Ficha de un masaje: el primer párrafo a la vista y el resto plegado en «Leer más». */

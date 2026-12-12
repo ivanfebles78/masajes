@@ -254,6 +254,7 @@ export const NOMBRE_SECCION = Object.freeze({
   masajes: 'Masajes (cabecera y tarifas)',
   'ficha-shiatsu': 'Ficha · Shiatsu Zen',
   'ficha-camilla': 'Ficha · Masaje en camilla',
+  'ficha-extra': 'Ficha · tratamiento añadido',
   franja: 'Franja con foto y frase',
   reserva: 'Reserva de cita',
   contacto: 'Contacto',

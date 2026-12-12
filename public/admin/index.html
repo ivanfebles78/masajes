@@ -133,6 +133,25 @@
           <div id="lista-precios"></div>
           <button class="boton boton--bermellon" type="submit">Guardar precios</button>
         </form>
+
+        <div class="titulo-seccion titulo-seccion--filtro tratamientos__titulo">
+          <h2>Tratamientos añadidos</h2>
+          <p class="nota">Además del Shiatsu y la camilla. Cada uno sale en la web con su ficha, se puede reservar online y regalar.</p>
+        </div>
+        <div id="lista-tratamientos"></div>
+        <details class="sec sec--nueva" id="nuevo-tratamiento">
+          <summary><span class="sec__titulo">+ Añadir un tratamiento nuevo</span></summary>
+          <form class="sec__form" id="form-tratamiento" novalidate>
+            <div class="campo"><label for="tr-nombre">Nombre</label><input id="tr-nombre" name="nombre" type="text" minlength="2" maxlength="60" placeholder="Reflexología podal" required></div>
+            <div class="rejilla-cita">
+              <div class="campo"><label for="tr-duracion">Duración (minutos)</label><input id="tr-duracion" name="duracion" type="number" min="15" max="240" step="5" value="60" required></div>
+              <div class="campo"><label for="tr-precio">Precio (€)</label><input id="tr-precio" name="precio" type="number" min="1" max="2000" step="0.01" required></div>
+            </div>
+            <div class="campo"><label for="tr-descripcion">Descripción para la web (opcional)</label><textarea id="tr-descripcion" name="descripcion" rows="5" maxlength="2000"></textarea></div>
+            <p class="nota">La foto, las traducciones y el texto se retocan después en la pestaña «Web», en la ficha del tratamiento. El precio se cambia aquí arriba.</p>
+            <button class="boton boton--bermellon" type="submit">Añadir tratamiento</button>
+          </form>
+        </details>
       </section>
 
       <section id="seccion-horario" role="tabpanel" hidden>

@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import { sembrarSecciones } from './secciones.js';
+import { cargarTratamientos } from './tratamientos.js';
 import {
   AJUSTES_POR_DEFECTO,
   AJUSTES_RENOMBRADOS,
@@ -135,6 +136,7 @@ export async function prepararBD(db, env = process.env) {
   const esquema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
   await db.exec(esquema);
   await sembrar(db, env);
+  await cargarTratamientos(db);
 }
 
 export { COSTE_BCRYPT };

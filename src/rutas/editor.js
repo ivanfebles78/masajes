@@ -12,7 +12,8 @@ import {
 } from '../secciones.js';
 import { LIMITE_VIDEO, claseDeMedio, guardarMedio, limpiarMedios } from '../medios.js';
 import { guardarPrecios, leerProductos } from '../catalogo.js';
-import { ErrorValidacion, validarOrden, validarPrecios, validarSeccion } from '../validacion.js';
+import { ErrorValidacion, validarOrden, validarPrecios, validarSeccion, validarTratamiento } from '../validacion.js';
+import { crearTratamiento, listarTratamientos, nombresDeTratamientos, retirarTratamiento } from '../tratamientos.js';
 
 const RE_MEDIO_PROPIO = /^\/medios\/(\d{1,9})$/;
 
@@ -94,6 +95,24 @@ export function rutasEditor({ db }) {
   router.put('/precios', async (req, res) => {
     await guardarPrecios(db, validarPrecios(req.body));
     res.json({ ok: true, data: { productos: await leerProductos(db) } });
+  });
+
+  // Tratamientos añadidos por el administrador (además del Shiatsu y la camilla).
+  const tratamientos = () => ({ tratamientos: listarTratamientos(), nombres: nombresDeTratamientos() });
+
+  router.get('/tratamientos', (_req, res) => {
+    res.json({ ok: true, data: tratamientos() });
+  });
+
+  router.post('/tratamientos', async (req, res) => {
+    await crearTratamiento(db, validarTratamiento(req.body));
+    res.status(201).json({ ok: true, data: { ...tratamientos(), productos: await leerProductos(db) } });
+  });
+
+  router.delete('/tratamientos/:id', async (req, res) => {
+    await retirarTratamiento(db, idDe(req));
+    await limpiarMedios(db);
+    res.json({ ok: true, data: { ...tratamientos(), productos: await leerProductos(db) } });
   });
 
   return router;

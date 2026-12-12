@@ -71,8 +71,12 @@ function dibujarSesion(ctx, vale, { t, hoja, telefono, validez }) {
   ctx.drawImage(hoja, 0, 322, 245, 273);
 
   const esShiatsu = vale.servicio === 'shiatsu';
+  // Un tratamiento añadido desde el panel se nombra tal cual, con su duración debajo.
+  const subtitulo = vale.servicio_nombre
+    ? `${vale.servicio_nombre} · ${t('minutos', { n: vale.duracion })}`.toUpperCase()
+    : t('vale.camillaSub', { n: vale.duracion });
   escribir(ctx, esShiatsu ? t('vale.shiatsu') : t('vale.masaje'), 447, 455, { fuente: `46px ${SERIF}`, color: COLOR.verde, espacio: 1 });
-  escribir(ctx, esShiatsu ? t('vale.shiatsuSub') : t('vale.camillaSub', { n: vale.duracion }), 447, 487, {
+  escribir(ctx, esShiatsu ? t('vale.shiatsuSub') : subtitulo, 447, 487, {
     fuente: `500 18px ${SANS}`, color: esShiatsu ? COLOR.oro : COLOR.verde, espacio: 6,
   });
   escribir(ctx, telefono, 447, 532, { fuente: `26px ${SERIF}`, color: COLOR.verde });

@@ -18,8 +18,11 @@ function mostrarOpciones() {
 function abrir(elegido) {
   producto = elegido;
   const esSesion = producto.tipo === 'sesion';
-  $('elegir-producto').textContent =
-    `${t(`servicio.${producto.servicio}`)} · ${t(`producto.${producto.id}`)} · ${euros(producto.precio_cent)}`;
+  // Los tratamientos añadidos desde el panel llevan su propio nombre; los fijos se traducen.
+  const nombre = producto.extra
+    ? `${producto.nombre_servicio} · ${t('producto.sesion', { n: producto.duracion })}`
+    : `${t(`servicio.${producto.servicio}`)} · ${t(`producto.${producto.id}`)}`;
+  $('elegir-producto').textContent = `${nombre} · ${euros(producto.precio_cent)}`;
   $('opcion-reservar').hidden = !esSesion;
   $('opcion-para-mi').hidden = esSesion;
   mostrarOpciones();

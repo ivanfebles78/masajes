@@ -7,13 +7,14 @@ const MAX_FICHERO = 30 * MB;
 const SIN_MEDIO = Object.freeze({ tipo: '', url: '' });
 const IDIOMAS_EXTRA = Object.freeze([{ codigo: 'en', nombre: 'English' }, { codigo: 'eu', nombre: 'Euskara' }]);
 
-let ayuda = { intentar: async (f) => f(), avisar: () => {} };
+let ayuda = { intentar: async (f) => f(), avisar: () => {}, alCambiarTratamientos: () => {} };
 let abiertas = new Set(); // ids de las tarjetas desplegadas, para conservarlas al recargar
 
 /** El panel pasa aquí sus utilidades de avisos y de control de sesión caducada. */
 export function iniciarEditor(utilidades) {
   ayuda = utilidades;
   $('form-precios').addEventListener('submit', guardarPrecios);
+  $('form-tratamiento').addEventListener('submit', anadirTratamiento);
 }
 
 /* ---------- Foto o vídeo ---------- */
@@ -255,8 +256,57 @@ function filaPrecio(producto) {
 }
 
 export async function cargarPrecios() {
-  const datos = await ayuda.intentar(() => api('/api/admin/precios'));
-  if (datos) $('lista-precios').replaceChildren(...datos.productos.map(filaPrecio));
+  const [precios, tratamientos] = await Promise.all([
+    ayuda.intentar(() => api('/api/admin/precios')),
+    ayuda.intentar(() => api('/api/admin/tratamientos')),
+  ]);
+  if (precios) $('lista-precios').replaceChildren(...precios.productos.map(filaPrecio));
+  if (tratamientos) pintarTratamientos(tratamientos);
+}
+
+/* ---------- Tratamientos añadidos ---------- */
+function pintarTratamientos(datos) {
+  ayuda.alCambiarTratamientos(datos);
+  const filas = datos.tratamientos.map((tratamiento) => el('div', { class: 'tratamiento' },
+    el('span', {}, el('strong', { text: tratamiento.nombre }), el('small', { text: `${tratamiento.duracion_min} minutos` })),
+    el('button', { type: 'button', class: 'boton-mini', text: 'Quitar', onclick: () => quitarTratamiento(tratamiento) })));
+  $('lista-tratamientos').replaceChildren(...(filas.length > 0
+    ? filas
+    : [el('p', { class: 'nota', text: 'Todavía no has añadido ninguno.' })]));
+}
+
+/** Tras añadir o quitar un tratamiento cambian la lista y los precios. */
+function refrescarTrasCambio(datos) {
+  $('lista-precios').replaceChildren(...datos.productos.map(filaPrecio));
+  pintarTratamientos(datos);
+}
+
+async function anadirTratamiento(evento) {
+  evento.preventDefault();
+  const form = evento.currentTarget;
+  const campos = Object.fromEntries(new FormData(form));
+  const cuerpo = {
+    nombre: campos.nombre,
+    duracion: Number(campos.duracion),
+    precio_cent: Math.round(Number(String(campos.precio).replace(',', '.')) * 100),
+    descripcion: campos.descripcion,
+  };
+  const datos = await ayuda.intentar(() => api('/api/admin/tratamientos', { metodo: 'POST', cuerpo }));
+  if (!datos) return;
+  form.reset();
+  $('nuevo-tratamiento').open = false;
+  refrescarTrasCambio(datos);
+  ayuda.avisar('Tratamiento añadido. Ya se puede reservar en la web.');
+}
+
+async function quitarTratamiento(tratamiento) {
+  const pregunta = `¿Quitar «${tratamiento.nombre}»? Dejará de ofrecerse en la web y se borrará su ficha. `
+    + 'Las citas ya dadas se conservan, pero los vales de este tratamiento que estén sin usar ya no se podrán reservar online.';
+  if (!window.confirm(pregunta)) return;
+  const datos = await ayuda.intentar(() => api(`/api/admin/tratamientos/${tratamiento.id}`, { metodo: 'DELETE' }));
+  if (!datos) return;
+  refrescarTrasCambio(datos);
+  ayuda.avisar('Tratamiento quitado.');
 }
 
 async function guardarPrecios(evento) {

@@ -1,6 +1,7 @@
-// Catálogo de la tienda con los precios vigentes. Los productos son fijos
-// (src/config.js); el precio de cada uno lo define el administrador en el panel.
-import { PRODUCTOS } from './config.js';
+// Catálogo de la tienda con los precios vigentes: los productos fijos
+// (src/config.js) y los tratamientos añadidos desde el panel. El precio de
+// cada uno lo define el administrador.
+import { productos } from './tratamientos.js';
 
 export const PRECIO_MIN_CENT = 100;
 export const PRECIO_MAX_CENT = 200_000;
@@ -9,7 +10,7 @@ export const PRECIO_MAX_CENT = 200_000;
 export async function leerProductos(db) {
   const { rows } = await db.query('SELECT producto_id, precio_cent FROM precios');
   const guardado = new Map(rows.map((r) => [r.producto_id, r.precio_cent]));
-  return PRODUCTOS.map((p) => ({ ...p, precio_cent: guardado.get(p.id) ?? p.precio_cent }));
+  return productos().map((p) => ({ ...p, precio_cent: guardado.get(p.id) ?? p.precio_cent }));
 }
 
 /** @param {{id: string, precio_cent: number}[]} precios */

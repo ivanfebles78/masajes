@@ -1,5 +1,6 @@
 // Validación de entradas en el borde del sistema.
-import { CANALES, LIMITES, PRODUCTOS, TURNOS, buscarProducto, buscarServicio } from './config.js';
+import { CANALES, LIMITES, TURNOS } from './config.js';
+import { buscarProducto, buscarServicio, productos } from './tratamientos.js';
 import { aMinutos, esFechaValida, esHoraValida } from './slots.js';
 import { enlaceIncrustable } from './medios.js';
 import { PRECIO_MAX_CENT, PRECIO_MIN_CENT } from './catalogo.js';
@@ -182,7 +183,7 @@ export function validarCitaAdmin(cuerpo) {
 
 export function validarPedido(cuerpo) {
   const pedidas = cuerpo?.lineas;
-  if (!Array.isArray(pedidas) || pedidas.length === 0 || pedidas.length > PRODUCTOS.length) {
+  if (!Array.isArray(pedidas) || pedidas.length === 0 || pedidas.length > productos().length) {
     throw new ErrorValidacion('El carrito está vacío.', 'lineas');
   }
   const vistos = new Set();
@@ -295,9 +296,32 @@ export function validarOrden(cuerpo) {
   return ids;
 }
 
+const TRATAMIENTO = Object.freeze({ NOMBRE_MIN: 2, NOMBRE_MAX: 60, DURACION_MIN: 15, DURACION_MAX: 240, PASO_MIN: 5, DESCRIPCION_MAX: 2000 });
+
+/** Alta de un tratamiento nuevo desde el panel. */
+export function validarTratamiento(cuerpo) {
+  const nombre = texto(cuerpo?.nombre).replace(/\s+/g, ' ');
+  if (nombre.length < TRATAMIENTO.NOMBRE_MIN || nombre.length > TRATAMIENTO.NOMBRE_MAX) {
+    throw new ErrorValidacion(`El nombre debe tener entre ${TRATAMIENTO.NOMBRE_MIN} y ${TRATAMIENTO.NOMBRE_MAX} caracteres.`, 'nombre');
+  }
+  const duracion = cuerpo?.duracion;
+  if (!Number.isInteger(duracion) || duracion < TRATAMIENTO.DURACION_MIN || duracion > TRATAMIENTO.DURACION_MAX || duracion % TRATAMIENTO.PASO_MIN !== 0) {
+    throw new ErrorValidacion(`La duración debe ir de ${TRATAMIENTO.DURACION_MIN} a ${TRATAMIENTO.DURACION_MAX} minutos, de ${TRATAMIENTO.PASO_MIN} en ${TRATAMIENTO.PASO_MIN}.`, 'duracion');
+  }
+  const precio = cuerpo?.precio_cent;
+  if (!Number.isInteger(precio) || precio < PRECIO_MIN_CENT || precio > PRECIO_MAX_CENT) {
+    throw new ErrorValidacion(`El precio debe estar entre ${PRECIO_MIN_CENT / 100} € y ${PRECIO_MAX_CENT / 100} €.`, 'precio');
+  }
+  const descripcion = String(cuerpo?.descripcion ?? '').replace(/\r\n?/g, '\n').trim();
+  if (descripcion.length > TRATAMIENTO.DESCRIPCION_MAX) {
+    throw new ErrorValidacion(`La descripción no puede pasar de ${TRATAMIENTO.DESCRIPCION_MAX} caracteres.`, 'descripcion');
+  }
+  return { nombre, duracion, precio_cent: precio, descripcion };
+}
+
 export function validarPrecios(cuerpo) {
   const precios = cuerpo?.precios;
-  if (!Array.isArray(precios) || precios.length === 0 || precios.length > PRODUCTOS.length) {
+  if (!Array.isArray(precios) || precios.length === 0 || precios.length > productos().length) {
     throw new ErrorValidacion('Los precios enviados no son válidos.');
   }
   const vistos = new Set();

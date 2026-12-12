@@ -113,6 +113,17 @@ CREATE TABLE IF NOT EXISTS medios (
   creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Tratamientos añadidos desde el panel (el Shiatsu y la camilla son fijos y no
+-- están aquí). Los retirados se conservan inactivos para nombrar citas antiguas.
+CREATE TABLE IF NOT EXISTS tratamientos (
+  id            SERIAL PRIMARY KEY,
+  nombre        TEXT NOT NULL,
+  duracion_min  INTEGER NOT NULL CHECK (duracion_min BETWEEN 15 AND 240),
+  precio_cent   INTEGER NOT NULL CHECK (precio_cent > 0),
+  activo        BOOLEAN NOT NULL DEFAULT TRUE,
+  creado        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Precio vigente de cada producto de la tienda (céntimos de euro).
 CREATE TABLE IF NOT EXISTS precios (
   producto_id  TEXT PRIMARY KEY,

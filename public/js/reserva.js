@@ -1,7 +1,7 @@
 // Flujo de reserva: masaje → día → hora → datos. Al elegir un día se muestran
 // todos los huecos libres de ese día.
 import { infoLista } from './info.js';
-import { api, el, euros, diaSemana, fechaISO, mayuscula, t, idioma } from './comun.js';
+import { api, el, euros, diaSemana, fechaISO, mayuscula, nombreServicio, t, idioma } from './comun.js';
 import { fechaLargaEn, lista, mesEn } from './textos.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,7 +67,7 @@ function elegirServicio(servicio, duracion) {
 function pintarServicios() {
   const nodos = info.servicios.map((servicio) => {
     const activo = estado.servicio === servicio.id;
-    const nombre = t(`servicio.${servicio.id}`);
+    const nombre = nombreServicio(info.servicios, servicio.id);
     const etiqueta = (duracion) => `${t('minutos', { n: duracion })}${precioDe(servicio.id, duracion)}`;
     return el('div', { class: `servicio${activo ? ' es-activo' : ''}` },
       el('p', { class: 'servicio__titulo', text: nombre }),
@@ -177,7 +177,7 @@ function elegirHora(hora, huecos) {
   cambiar({ hora });
   $('zona-huecos').replaceChildren(listaHuecos(huecos));
   $('resumen').textContent = t('resumen', {
-    servicio: t(`servicio.${estado.servicio}`), n: estado.duracion, fecha: fechaLarga(estado.fecha), hora,
+    servicio: nombreServicio(info.servicios, estado.servicio), n: estado.duracion, fecha: fechaLarga(estado.fecha), hora,
   });
   avisar('aviso-datos', null);
   mostrarPaso('paso-datos');
@@ -241,7 +241,7 @@ function textoDeAviso(aviso) {
 
 function mostrarConfirmacion(cita) {
   $('confirmada-cuando').textContent = t('confirmada.cuando', {
-    servicio: t(`servicio.${cita.servicio}`), fecha: fechaLarga(cita.fecha), hora: cita.hora, n: cita.duracion,
+    servicio: nombreServicio(info.servicios, cita.servicio), fecha: fechaLarga(cita.fecha), hora: cita.hora, n: cita.duracion,
   });
   $('confirmada-avisos').replaceChildren(
     ...cita.avisos.map((a) => el('li', { text: textoDeAviso(a) })),

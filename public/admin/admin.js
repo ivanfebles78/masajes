@@ -5,7 +5,9 @@ import { api, el, euros, DIAS, NOMBRE_TURNO, NOMBRE_CANAL, fechaLarga, mayuscula
 
 const $ = (id) => document.getElementById(id);
 const SECCIONES = ['citas', 'vales', 'web', 'precios', 'horario', 'bloqueos', 'ajustes'];
-const NOMBRE_SERVICIO = { shiatsu: 'Shiatsu Zen', camilla: 'Masaje en camilla' };
+const SERVICIOS_FIJOS = Object.freeze({ shiatsu: 'Shiatsu Zen', camilla: 'Masaje en camilla' });
+// Se amplía con los tratamientos añadidos desde el panel (ver aplicarTratamientos).
+let NOMBRE_SERVICIO = SERVICIOS_FIJOS;
 const MS_AVISO = 4000;
 const TURNOS = ['manana', 'mediodia', 'tarde'];
 
@@ -225,7 +227,7 @@ const ESTADO_VALE = {
   pendiente: { texto: 'Pendiente de pago', clase: 'simulado' },
   cancelado: { texto: 'Cancelado', clase: 'error' },
 };
-const NOMBRE_PRODUCTO = {
+const PRODUCTOS_FIJOS = Object.freeze({
   'shiatsu-75': 'Shiatsu Zen · 75 min',
   'shiatsu-bono-3': 'Shiatsu Zen · bono de 3',
   'shiatsu-bono-5': 'Shiatsu Zen · bono de 5',
@@ -233,7 +235,25 @@ const NOMBRE_PRODUCTO = {
   'camilla-90': 'Camilla · 90 min',
   'camilla-bono-3': 'Camilla 60 min · bono de 3',
   'camilla-bono-5': 'Camilla 60 min · bono de 5',
-};
+});
+let NOMBRE_PRODUCTO = PRODUCTOS_FIJOS;
+const OPCIONES_FIJAS = 3; // masajes fijos del desplegable de «Crear una cita»
+
+/** Nombres y desplegable de masajes, con los tratamientos añadidos desde el panel. */
+function aplicarTratamientos({ tratamientos, nombres }) {
+  NOMBRE_SERVICIO = { ...SERVICIOS_FIJOS, ...Object.fromEntries(nombres.map((n) => [n.servicio, n.nombre])) };
+  NOMBRE_PRODUCTO = { ...PRODUCTOS_FIJOS, ...Object.fromEntries(nombres.map((n) => [n.producto, `${n.nombre} · ${n.duracion_min} min`])) };
+  const lista = $('nc-servicio');
+  lista.replaceChildren(
+    ...[...lista.options].slice(0, OPCIONES_FIJAS),
+    ...tratamientos.map((tr) => el('option', { value: `${tr.servicio}|${tr.duracion_min}`, text: `${tr.nombre} · ${tr.duracion_min} min` })),
+  );
+}
+
+async function cargarTratamientos() {
+  const datos = await intentar(() => api('/api/admin/tratamientos'));
+  if (datos) aplicarTratamientos(datos);
+}
 
 async function accionDeVale(vale, accion, pregunta, hecho) {
   if (!window.confirm(pregunta)) return;
@@ -437,7 +457,7 @@ function abrirPestana(nombre) {
 async function mostrarPanel() {
   $('vista-acceso').hidden = true;
   $('vista-panel').hidden = false;
-  await cargarAjustes();
+  await Promise.all([cargarAjustes(), cargarTratamientos()]);
   abrirPestana('citas');
 }
 
@@ -462,7 +482,7 @@ async function salir() {
 }
 
 async function iniciar() {
-  iniciarEditor({ intentar, avisar });
+  iniciarEditor({ intentar, avisar, alCambiarTratamientos: aplicarTratamientos });
   iniciarCalendario({ intentar, avisar });
   $('form-acceso').addEventListener('submit', entrar);
   $('salir').addEventListener('click', salir);

@@ -1,6 +1,6 @@
 // Avisos: correo por Resend y WhatsApp por la API de WhatsApp Business (Meta).
 // Sin sus claves, cada canal queda simulado (solo se registra). El SMS es siempre simulado.
-import { buscarServicio } from './config.js';
+import { nombreDeServicio } from './tratamientos.js';
 import { fechaLarga } from './slots.js';
 
 const URL_RESEND = 'https://api.resend.com/emails';
@@ -37,7 +37,7 @@ function escaparHtml(valor) {
 }
 
 function nombreServicio(cita) {
-  return buscarServicio(cita.servicio)?.nombre ?? 'Masaje';
+  return nombreDeServicio(cita.servicio) ?? 'Masaje';
 }
 
 function textoConfirmacion(cita, ajustes) {

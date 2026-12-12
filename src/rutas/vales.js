@@ -6,6 +6,7 @@ import { AJUSTES_POR_DEFECTO } from '../config.js';
 import { MONEDA } from '../pagos.js';
 import { ErrorValidacion, validarVale } from '../validacion.js';
 import { leerAjustes } from '../servicio.js';
+import { nombreDeServicio } from '../tratamientos.js';
 import { ahoraEnSalon } from '../slots.js';
 import {
   cancelarVale,
@@ -80,6 +81,8 @@ function vistaPublica(vale, pagoOnline) {
     codigo: pagado ? vale.codigo : null,
     producto: vale.producto_id,
     servicio: vale.servicio,
+    // Solo para tratamientos añadidos desde el panel: los fijos se nombran en cada idioma.
+    ...(vale.servicio.startsWith('extra-') ? { servicio_nombre: nombreDeServicio(vale.servicio) } : {}),
     duracion: vale.duracion_min,
     sesiones: vale.sesiones,
     usadas: vale.usadas,

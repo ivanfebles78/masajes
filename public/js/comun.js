@@ -103,6 +103,16 @@ export function euros(centimos) {
   return (centimos % 100 === 0 ? EUROS_REDONDOS : EUROS_CON_CENTIMOS).format(centimos / 100);
 }
 
+/**
+ * Nombre de un masaje. Los fijos se traducen; los tratamientos añadidos desde
+ * el panel llevan el nombre que les puso el administrador.
+ * @param {{id: string, nombre: string, extra?: boolean}[]} servicios lista de /api/info
+ */
+export function nombreServicio(servicios, id) {
+  const servicio = (servicios ?? []).find((s) => s.id === id);
+  return servicio?.extra ? servicio.nombre : t(`servicio.${id}`);
+}
+
 export function mayuscula(texto) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }

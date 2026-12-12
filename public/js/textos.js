@@ -34,6 +34,7 @@ const es = {
 
   'servicio.shiatsu': 'Shiatsu Zen',
   'servicio.camilla': 'Masaje en camilla',
+  'producto.sesion': 'Sesión de {n} min',
   'producto.shiatsu-75': 'Sesión de 75 min',
   'producto.shiatsu-bono-3': 'Bono de 3 sesiones',
   'producto.shiatsu-bono-5': 'Bono de 5 sesiones',
@@ -188,6 +189,7 @@ const en = {
 
   'servicio.shiatsu': 'Zen Shiatsu',
   'servicio.camilla': 'Table massage',
+  'producto.sesion': '{n}-minute session',
   'producto.shiatsu-75': '75-minute session',
   'producto.shiatsu-bono-3': '3-session pass',
   'producto.shiatsu-bono-5': '5-session pass',
@@ -342,6 +344,7 @@ const eu = {
 
   'servicio.shiatsu': 'Shiatsu Zen',
   'servicio.camilla': 'Ohatilako masajea',
+  'producto.sesion': '{n} minutuko saioa',
   'producto.shiatsu-75': '75 minutuko saioa',
   'producto.shiatsu-bono-3': '3 saioko bonua',
   'producto.shiatsu-bono-5': '5 saioko bonua',

@@ -473,3 +473,75 @@ test('el correo y el teléfono de contacto salen de los ajustes', async () => {
   assert.ok(html.includes('<a href="mailto:hola@pausatzen.test">hola@pausatzen.test</a>'));
   assert.ok(html.includes('<a href="tel:+34600000000">(+34) 600 00 00 00</a>'));
 });
+
+test('el administrador añade un tratamiento nuevo: sale en la web con su precio, se reserva y se regala', async () => {
+  const alta = (cuerpo) => pedir('/api/admin/tratamientos', { metodo: 'POST', cuerpo });
+  const bueno = { nombre: 'Reflexología <b>podal</b>', duracion: 45, precio_cent: 4000, descripcion: 'Masaje de pies.\n\nSegundo párrafo.' };
+  // Solo con sesión, y con datos razonables.
+  assert.equal((await pedir('/api/admin/tratamientos', { metodo: 'POST', cuerpo: bueno, sesion: false })).status, 401);
+  assert.equal((await alta({ ...bueno, nombre: 'x' })).status, 400);
+  assert.equal((await alta({ ...bueno, duracion: 47 })).status, 400);
+  assert.equal((await alta({ ...bueno, duracion: 300 })).status, 400);
+  assert.equal((await alta({ ...bueno, precio_cent: 0 })).status, 400);
+
+  const creado = await alta(bueno);
+  assert.equal(creado.status, 201);
+  const [tratamiento] = creado.json.data.tratamientos;
+  assert.deepEqual(
+    { nombre: tratamiento.nombre, duracion_min: tratamiento.duracion_min, servicio: tratamiento.servicio, producto: tratamiento.producto },
+    { nombre: bueno.nombre, duracion_min: 45, servicio: `extra-${tratamiento.id}`, producto: `extra-${tratamiento.id}-sesion` },
+  );
+  assert.ok(creado.json.data.productos.some((p) => p.id === tratamiento.producto && p.precio_cent === 4000));
+
+  // En la web: ficha propia (con el nombre escapado), su tarifa y su botón de elegir.
+  const html = await web();
+  const ficha = html.slice(html.indexOf(`id="ficha-${tratamiento.servicio}"`));
+  assert.ok(ficha.includes('<h3>Reflexología &lt;b&gt;podal&lt;/b&gt;</h3>') && !html.includes('<b>podal</b>'));
+  assert.ok(ficha.includes('<p class="ficha__duracion">45 minutos</p>') && ficha.includes('Masaje de pies.'));
+  assert.match(ficha, new RegExp(`Sesión de 45 min</span></div>\\s*<span class="tarifa__precio">40\\s€</span>\\s*<button[^>]*data-producto="${tratamiento.producto}"`));
+  // La ficha se edita en el panel como las demás, pero no se borra desde ahí.
+  const seccion = await porClave(`ficha-${tratamiento.servicio}`);
+  assert.equal(seccion.nombre, 'Ficha · tratamiento añadido');
+  assert.equal((await pedir(`/api/admin/secciones/${seccion.id}`, { metodo: 'DELETE' })).status, 400);
+
+  // En la reserva: aparece entre los masajes y admite cita con su duración (y solo con ella).
+  const info = (await pedir('/api/info', { sesion: false })).json.data;
+  assert.deepEqual(info.servicios.find((s) => s.id === tratamiento.servicio), { id: tratamiento.servicio, nombre: bueno.nombre, duraciones: [45], extra: true });
+  const dia = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  let libre = null;
+  for (let n = 2; n < 12 && !libre; n += 1) {
+    const { huecos } = (await pedir(`/api/disponibilidad?fecha=${dia(n)}&servicio=${tratamiento.servicio}&duracion=45`, { sesion: false })).json.data;
+    if (huecos.length > 0) libre = { fecha: dia(n), hora: huecos[0] };
+  }
+  assert.ok(libre, 'hay algún hueco en los próximos días');
+  const cita = { ...libre, servicio: tratamiento.servicio, nombre: 'Lola', telefono: '611000009' };
+  assert.equal((await pedir('/api/citas', { metodo: 'POST', cuerpo: { ...cita, duracion: 60 }, sesion: false })).status, 400);
+  assert.equal((await pedir('/api/citas', { metodo: 'POST', cuerpo: { ...cita, duracion: 45 }, sesion: false })).status, 201);
+
+  // Se puede regalar: el vale lleva su masaje, su duración y su precio.
+  const vale = await pedir('/api/vales', { metodo: 'POST', sesion: false, cuerpo: { producto: tratamiento.producto, es_regalo: true, para: 'Mikel', nombre: 'Ana', email: 'ana@ejemplo.test' } });
+  assert.equal(vale.status, 201);
+  // (Con el pago online activo la respuesta lleva a la pasarela: el enlace del vale se toma del panel.)
+  const { token } = (await pedir('/api/admin/vales')).json.data.vales.find((v) => v.producto_id === tratamiento.producto);
+  const estado = (await pedir(`/api/vales/estado?t=${token}`, { sesion: false })).json.data;
+  assert.deepEqual(
+    { servicio: estado.servicio, servicio_nombre: estado.servicio_nombre, duracion: estado.duracion, precio_cent: estado.precio_cent },
+    { servicio: tratamiento.servicio, servicio_nombre: bueno.nombre, duracion: 45, precio_cent: 4000 },
+  );
+
+  // Su precio se cambia en la lista de precios, como los demás.
+  const precio = await pedir('/api/admin/precios', { metodo: 'PUT', cuerpo: { precios: [{ id: tratamiento.producto, precio_cent: 4500 }] } });
+  assert.equal(precio.status, 200);
+  assert.match(await web(), /tarifa__precio">45\s€/);
+
+  // Al quitarlo desaparece de la web y de la reserva; el panel conserva su nombre para las citas dadas.
+  const baja = await pedir(`/api/admin/tratamientos/${tratamiento.id}`, { metodo: 'DELETE' });
+  assert.equal(baja.status, 200);
+  assert.deepEqual(baja.json.data.tratamientos, []);
+  assert.deepEqual(baja.json.data.nombres.map((n) => n.nombre), [bueno.nombre]);
+  assert.ok(!(await web()).includes(`ficha-${tratamiento.servicio}`));
+  const despues = (await pedir('/api/info', { sesion: false })).json.data;
+  assert.ok(!despues.servicios.some((s) => s.extra) && !despues.productos.some((p) => p.extra));
+  assert.equal((await pedir('/api/citas', { metodo: 'POST', cuerpo: { ...cita, duracion: 45, hora: '09:00' }, sesion: false })).status, 400);
+  assert.equal((await pedir(`/api/admin/tratamientos/${tratamiento.id}`, { metodo: 'DELETE' })).status, 404);
+});
