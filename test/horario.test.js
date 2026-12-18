@@ -38,15 +38,18 @@ after(async () => {
   await db.cerrar();
 });
 
-test('de partida cada día abre de un tirón: de lunes a viernes de 9:00 a 21:00 y el sábado hasta las 13:30', async () => {
-  assert.deepEqual(await abiertos(), [
-    [1, 'manana', '09:00', '21:00'], [2, 'manana', '09:00', '21:00'], [3, 'manana', '09:00', '21:00'],
-    [4, 'manana', '09:00', '21:00'], [5, 'manana', '09:00', '21:00'], [6, 'manana', '09:00', '13:30'],
-  ]);
-  // Martes vacío: en punto y a y media, y el último masaje acaba antes de las 21:00.
+const SEMANA = [
+  [1, 'manana', '09:00', '19:30'], [2, 'manana', '09:00', '19:30'], [3, 'manana', '09:00', '19:30'],
+  [4, 'manana', '09:00', '19:30'], [5, 'manana', '09:00', '19:00'], [6, 'manana', '09:00', '13:30'],
+];
+
+test('de partida cada día abre de un tirón: hasta las 19:30 de lunes a jueves, las 19:00 el viernes y las 13:30 el sábado', async () => {
+  assert.deepEqual(await abiertos(), SEMANA);
+  // Martes vacío: en punto y a y media, y el último masaje acaba antes de las 19:30.
   const shiatsu = await horas('2026-11-24', SHIATSU);
-  assert.deepEqual([shiatsu[0], shiatsu[1], shiatsu.at(-1), shiatsu.length], ['09:00', '09:30', '19:30', 22]);
-  assert.equal((await horas('2026-11-24', CAMILLA_60)).at(-1), '20:00');
+  assert.deepEqual([shiatsu[0], shiatsu[1], shiatsu.at(-1), shiatsu.length], ['09:00', '09:30', '18:00', 19]);
+  assert.equal((await horas('2026-11-24', CAMILLA_60)).at(-1), '18:30');
+  assert.equal((await horas('2026-11-27', CAMILLA_60)).at(-1), '18:00'); // viernes
   assert.equal((await horas('2026-11-28', CAMILLA_60)).at(-1), '12:30'); // sábado
   assert.equal((await disponibilidad(db, { fecha: '2026-11-29', ...SHIATSU }, AHORA)).abierto, false); // domingo
 });
@@ -71,21 +74,18 @@ test('con un shiatsu a las 9:00 y el día de un tirón, el siguiente shiatsu se 
   assert.equal((await horas(DIA, CAMILLA_60))[0], '11:00'); // shiatsu → camilla: 120 minutos
 });
 
-test('la conversión une los tramos de cada día, pone las 21:00 de lunes a viernes y respeta los días cerrados', async () => {
+test('la conversión une los tramos de cada día sin cambiar su cierre y respeta los días cerrados', async () => {
   await horarioPorTramos(db);
   // Lunes con la mañana alargada y la tarde hasta las 19:30, como en la web real.
   await db.query("UPDATE horario SET fin = '14:00' WHERE dia_semana = 1 AND turno = 'manana'");
-  await db.query("UPDATE horario SET fin = '19:30' WHERE dia_semana = 1 AND turno = 'tarde'");
+  await db.query("UPDATE horario SET fin = '19:30' WHERE dia_semana <= 4 AND turno = 'tarde'");
   await ponerDia('2026-12-29', [['manana', '09:00', '13:30', true], ['mediodia', '13:30', '16:00', true], ['tarde', '18:00', '19:00', true]]);
   await ponerDia('2026-12-21', [['manana', '09:00', '14:00', false], ['mediodia', '13:30', '16:30', false], ['tarde', '16:30', '19:30', true]]);
   const cerrado = [['manana', '09:00', '13:30', false], ['mediodia', '13:30', '16:30', false], ['tarde', '16:30', '19:00', false]];
   await ponerDia('2026-12-19', cerrado);
 
   await reconvertir();
-  assert.deepEqual(await abiertos(), [
-    [1, 'manana', '09:00', '21:00'], [2, 'manana', '09:00', '21:00'], [3, 'manana', '09:00', '21:00'],
-    [4, 'manana', '09:00', '21:00'], [5, 'manana', '09:00', '21:00'], [6, 'manana', '09:00', '13:30'],
-  ]);
+  assert.deepEqual(await abiertos(), SEMANA);
   assert.equal((await leerHorario(db)).length, 21); // las filas que ya no se usan siguen ahí, inactivas
   // Un día con descanso queda abierto de su primera hora a la última, sin alargar su cierre.
   assert.deepEqual(await propio('2026-12-29'), [{ turno: 'manana', inicio: '09:00', fin: '19:00', activo: true }]);
@@ -101,4 +101,17 @@ test('la conversión se hace una sola vez: lo que se guarde después en el panel
   await db.query("UPDATE horario SET fin = '18:00' WHERE dia_semana = 3 AND turno = 'manana'");
   await prepararBD(db, ENV);
   assert.equal((await leerHorario(db)).find((h) => h.dia_semana === 3 && h.turno === 'manana').fin, '18:00');
+});
+
+test('una web que quedó cerrando a las 21:00 vuelve a su cierre de siempre, una sola vez', async () => {
+  const cierres = async () => (await leerHorario(db)).filter((h) => h.turno === 'manana').map((h) => h.fin);
+  await db.query("UPDATE horario SET fin = '21:00' WHERE turno = 'manana' AND dia_semana <= 5");
+  await db.query("UPDATE horario SET fin = '20:00' WHERE turno = 'manana' AND dia_semana = 2"); // puesto a mano: no se toca
+  await db.query("DELETE FROM ajustes WHERE clave = 'migracion_cierre_de_siempre'");
+  await prepararBD(db, ENV);
+  assert.deepEqual(await cierres(), ['19:30', '20:00', '19:30', '19:30', '19:00', '13:30', '13:30']);
+  // Si después se ponen las 21:00 en el panel, se respetan.
+  await db.query("UPDATE horario SET fin = '21:00' WHERE turno = 'manana' AND dia_semana = 1");
+  await prepararBD(db, ENV);
+  assert.equal((await cierres())[0], '21:00');
 });

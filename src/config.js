@@ -84,17 +84,18 @@ export const AJUSTES_RENOMBRADOS = Object.freeze([
 // «manana» de la tabla `horario`; las filas «mediodia» y «tarde» quedan de
 // cuando el día se partía en tres turnos y ya no se usan (inactivas).
 export const TRAMO_DEL_DIA = 'manana';
-export const CIERRE_LABORABLE = '21:00';
+// Cierre de cada día laborable: de lunes a jueves a las 19:30 y los viernes a las 19:00.
+export const CIERRE_LABORABLE = Object.freeze({ 1: '19:30', 2: '19:30', 3: '19:30', 4: '19:30', 5: '19:00' });
 const TRAMOS = Object.freeze({
   manana: { inicio: '09:00', fin: '13:30' },
   mediodia: { inicio: '13:30', fin: '16:30' },
   tarde: { inicio: '16:30', fin: '19:00' },
 });
 
-// Por defecto: de lunes a viernes de 9:00 a 21:00; sábados de 9:00 a 13:30; domingos cerrado.
+// Por defecto: de lunes a jueves de 9:00 a 19:30; viernes hasta las 19:00; sábados de 9:00 a 13:30; domingos cerrado.
 function filaPorDefecto(dia, turno) {
   if (turno !== TRAMO_DEL_DIA) return { ...TRAMOS[turno], activo: false };
-  if (dia <= 5) return { inicio: '09:00', fin: CIERRE_LABORABLE, activo: true };
+  if (dia <= 5) return { inicio: '09:00', fin: CIERRE_LABORABLE[dia], activo: true };
   return { ...TRAMOS.manana, activo: dia === 6 };
 }
 

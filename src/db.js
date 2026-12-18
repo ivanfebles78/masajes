@@ -15,8 +15,6 @@ import {
   USUARIO_ADMIN,
 } from './config.js';
 
-const VIERNES = 5; // día de la semana ISO
-
 const COSTE_BCRYPT = 12;
 const TIEMPO_CONEXION_MS = 5000;
 const TIEMPO_CONSULTA_MS = 10_000;
@@ -104,8 +102,7 @@ async function migrarHorarioContinuo(db) {
 
 // Se ejecuta una sola vez: cada día pasa de tres turnos a un solo tramo, de su
 // primera apertura a su último cierre (los descansos intermedios desaparecen).
-// De lunes a viernes el cierre semanal pasa a las 21:00. Los días con horario
-// propio conservan sus horas; los que estaban cerrados siguen cerrados.
+// Cada día conserva su cierre; los que estaban cerrados siguen cerrados.
 async function migrarHorarioUnTramo(db) {
   const marca = 'migracion_horario_un_tramo';
   const hecha = await db.query('SELECT 1 FROM ajustes WHERE clave = $1', [marca]);
@@ -115,10 +112,9 @@ async function migrarHorarioUnTramo(db) {
       'SELECT dia_semana, min(inicio) AS inicio, max(fin) AS fin FROM horario WHERE activo GROUP BY dia_semana',
     );
     for (const dia of semanal.rows) {
-      const fin = dia.dia_semana <= VIERNES && dia.fin < CIERRE_LABORABLE ? CIERRE_LABORABLE : dia.fin;
       await tx.query(
         'UPDATE horario SET inicio = $1, fin = $2, activo = TRUE WHERE dia_semana = $3 AND turno = $4',
-        [dia.inicio, fin, dia.dia_semana, TRAMO_DEL_DIA],
+        [dia.inicio, dia.fin, dia.dia_semana, TRAMO_DEL_DIA],
       );
       await tx.query('UPDATE horario SET activo = FALSE WHERE dia_semana = $1 AND turno <> $2', [dia.dia_semana, TRAMO_DEL_DIA]);
     }
@@ -135,6 +131,22 @@ async function migrarHorarioUnTramo(db) {
     }
     await tx.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
   });
+}
+
+// Se ejecuta una sola vez: la primera conversión a un solo tramo puso el cierre
+// de lunes a viernes a las 21:00. Se vuelve al de siempre (19:30 de lunes a
+// jueves, 19:00 los viernes), solo en los días que siguen a las 21:00.
+async function migrarCierreDeSiempre(db) {
+  const marca = 'migracion_cierre_de_siempre';
+  const hecha = await db.query('SELECT 1 FROM ajustes WHERE clave = $1', [marca]);
+  if (hecha.rows.length > 0) return;
+  for (const [dia, fin] of Object.entries(CIERRE_LABORABLE)) {
+    await db.query(
+      "UPDATE horario SET fin = $1 WHERE dia_semana = $2 AND turno = $3 AND fin = '21:00'",
+      [fin, Number(dia), TRAMO_DEL_DIA],
+    );
+  }
+  await db.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
 }
 
 // Se ejecuta una sola vez: el plazo para reservar pasa de dos a cuatro meses.
@@ -192,6 +204,7 @@ async function sembrar(db, env) {
   await migrarPlazoCuatroMeses(db);
   await migrarHorasEnPuntoYMedia(db);
   await migrarHorarioUnTramo(db);
+  await migrarCierreDeSiempre(db);
 }
 
 export async function prepararBD(db, env = process.env) {
