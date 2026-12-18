@@ -67,10 +67,7 @@ function fotoDePortada(hijas, clave, clase) {
     : medio(hija, clase, { decorativo: true });
 }
 
-function portada(s, { t, ajustes, destacado, hijas }) {
-  const etiqueta = destacado
-    ? `<p class="portada__etiqueta"><span>${esc(sinMarcas(destacado.titulo))}</span>${esc(destacado.antetitulo)}</p>`
-    : '';
+function portada(s, { t, ajustes, hijas }) {
   return `<section class="portada" id="${ancla(s)}" aria-labelledby="titulo-portada">
   <div class="portada__texto">
     ${antetitulo(s)}
@@ -83,13 +80,10 @@ function portada(s, { t, ajustes, destacado, hijas }) {
     ${garantias([t('garantia.online'), t('garantia.pago'), esc(poblacion(ajustes.direccion))])}
   </div>
   <div class="portada__arte">
-    <svg class="enso" viewBox="0 0 400 400" role="presentation" aria-hidden="true">
-      <path d="M318 96C262 28 150 22 86 88 22 154 26 262 92 322c66 60 172 56 232-10 44-48 54-118 30-176" fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round"/>
-    </svg>
+    <img class="enso" src="/img/enso.svg" alt="" width="400" height="400" decoding="async">
     ${medio(s, 'portada__foto', { decorativo: true, prioritario: true })}
     ${fotoDePortada(hijas, 'portada-foto-mediana', 'portada__sala')}
     ${fotoDePortada(hijas, 'portada-foto-pequena', 'portada__detalle')}
-    ${etiqueta}
   </div>
 </section>`;
 }
@@ -362,10 +356,9 @@ export function renderPagina({ ajustes, secciones, productos, idioma = 'es', url
   // La política de reservas no es una sección aparte: se pliega bajo el agendador.
   const politica = visibles.find((s) => s.clave === 'politica' && s.dentro_de === null) ?? null;
   const principales = visibles.filter((s) => s.dentro_de === null && s !== politica);
-  const destacado = visibles.find((s) => s.dentro_de === 'masajes') ?? null;
   const cuerpo = principales.map((s) => {
     const hijas = visibles.filter((h) => h.dentro_de === s.clave && s.clave !== null);
-    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t, politica, destacado });
+    return (PLANTILLAS[s.tipo] ?? libre)(s, { hijas, productos, ajustes, idioma, t, politica });
   }).join('\n\n');
 
   const principal = principales.find((s) => s.tipo === 'portada');

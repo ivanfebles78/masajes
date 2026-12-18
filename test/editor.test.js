@@ -136,8 +136,9 @@ test('la portada es un collage: sus dos fotos pequeñas se cambian u ocultan des
   const html = await web();
   assert.ok(html.includes('<img class="portada__sala" src="/img/shiatsu.webp" alt=""'));
   assert.ok(html.includes('<img class="portada__detalle" src="/img/detalle.webp" alt=""'));
-  // La etiqueta sobre las fotos sale del primer masaje, y debajo de los botones van las garantías.
-  assert.ok(html.includes('<p class="portada__etiqueta"><span>Shiatsu Zen</span>75 minutos</p>'));
+  // Sobre las fotos no va ninguna etiqueta; debajo de los botones van las garantías.
+  assert.ok(!html.includes('portada__etiqueta'));
+  assert.ok(html.includes('<img class="enso" src="/img/enso.svg" alt=""'));
   assert.ok(html.includes('<li>Sin pago por adelantado</li>') && html.includes('<li>Estella - Lizarra</li>'));
 
   const pequena = await porClave('portada-foto-pequena');
