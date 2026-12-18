@@ -63,8 +63,8 @@ export function conflicto(reglas, citas, nuevo) {
 
 /**
  * Horas de inicio que se pueden ofrecer para un masaje, de menor a mayor.
- * Se prueba una hora cada `reglas.intervalo` minutos desde el principio de
- * cada jornada; el masaje tiene que caber entero en ella (más la limpieza de
+ * Se prueba una hora cada `reglas.intervalo` minutos, alineada con el reloj;
+ * el masaje tiene que caber entero en su jornada (más la limpieza de
  * cierre, si es el último tramo del día) y respetar la separación con la cita
  * anterior y con la siguiente.
  * @param {{jornadas: Jornada[], citas: Masaje[], tipo: string, duracion: number, reglas: Reglas, desde?: number}} datos
@@ -75,7 +75,9 @@ export function horasDisponibles({ jornadas, citas, tipo, duracion, reglas, desd
   const inicios = new Set();
   for (const jornada of jornadas) {
     const ultimoInicio = jornada.fin - duracion - (jornada.ultima ? reglas.cierre : 0);
-    for (let t = jornada.inicio; t <= ultimoInicio; t += reglas.intervalo) {
+    // La rejilla va con el reloj (en punto, y media…), no con la hora de apertura.
+    const primera = Math.ceil(jornada.inicio / reglas.intervalo) * reglas.intervalo;
+    for (let t = primera; t <= ultimoInicio; t += reglas.intervalo) {
       if (t < desde) continue;
       if (jornada.ventana && (t < jornada.ventana.inicio || t >= jornada.ventana.fin)) continue;
       if (conflicto(reglas, citas, { inicio: t, duracion, tipo }) === null) inicios.add(t);

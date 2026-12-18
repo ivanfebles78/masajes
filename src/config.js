@@ -69,7 +69,7 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   limpieza_min: '30',
   limpieza_matriz: JSON.stringify(MATRIZ_LIMPIEZA),
   limpieza_cierre_min: '0', // tras el último masaje del día
-  intervalo_min: '15',
+  intervalo_min: '30', // horas solo en punto y a y media
 });
 
 // Valores sembrados por versiones anteriores que se actualizan solos al arrancar

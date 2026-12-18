@@ -39,8 +39,8 @@ const huecosDe = async (fecha, turno, servicio = 'camilla', duracion = 90) =>
 const huecosDelDia = async (fecha, servicio = 'camilla', duracion = 90) =>
   (await pedir(`/api/disponibilidad?fecha=${fecha}&servicio=${servicio}&duracion=${duracion}`)).json.data;
 const NOVENTA = { servicio: 'camilla', duracion: 90 };
-/** Horas cada 15 minutos entre dos dadas, las dos incluidas: rejilla('09:00', '09:30') → 09:00, 09:15, 09:30. */
-const rejilla = (desde, hasta, paso = 15) => {
+/** Horas en punto y a y media entre dos dadas, las dos incluidas: rejilla('09:00', '10:00') → 09:00, 09:30, 10:00. */
+const rejilla = (desde, hasta, paso = 30) => {
   const minutos = (hora) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3));
   const horas = [];
   for (let t = minutos(desde); t <= minutos(hasta); t += paso) {
@@ -177,7 +177,7 @@ test('reserva una cita sin franja: simula el WhatsApp y, si hay correo, lo enví
   assert.ok(correosEnviados[0].cuerpo.text.includes('Masaje en camilla · martes, 24 de noviembre a las 11:00 (90 min)'));
   // La cita ocupa de 11:00 a 12:30 y la sala se limpia hasta las 13:00. Antes solo cabe
   // otra camilla a las 9:00 (entre dos camillas hacen falta 120 minutos de inicio a inicio).
-  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '13:00', '13:15']);
+  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '13:00']);
   assert.deepEqual((await huecosDelDia(MARTES)).huecos, ['09:00', ...rejilla('13:00', '17:30')]);
 });
 
@@ -798,4 +798,20 @@ test('se puede reservar con cuatro meses de antelación; una web que tenía dos 
   await prepararBD(db, { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA });
   assert.equal((await leerAjustes(db)).max_dias, 60);
   await db.query("UPDATE ajustes SET valor = '120' WHERE clave = 'max_dias'");
+});
+
+test('una web que ofrecía horas cada 15 minutos pasa a en punto y a y media una sola vez', async () => {
+  const intervalo = async () => (await db.query("SELECT valor FROM ajustes WHERE clave = 'intervalo_min'")).rows[0].valor;
+  assert.equal(await intervalo(), '30');
+  assert.ok((await huecosDelDia('2027-01-19')).huecos.every((hora) => /:(00|30)$/.test(hora)));
+  // Una instalación que se estrenó con 15 minutos, sin la marca de la migración.
+  await db.query("UPDATE ajustes SET valor = '15' WHERE clave = 'intervalo_min'");
+  await db.query("DELETE FROM ajustes WHERE clave = 'migracion_horas_en_punto_y_media'");
+  await prepararBD(db, { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA });
+  assert.equal(await intervalo(), '30');
+  // Si después se vuelve a poner 15 en el panel, se respeta.
+  await db.query("UPDATE ajustes SET valor = '15' WHERE clave = 'intervalo_min'");
+  await prepararBD(db, { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA });
+  assert.equal(await intervalo(), '15');
+  await db.query("UPDATE ajustes SET valor = '30' WHERE clave = 'intervalo_min'");
 });

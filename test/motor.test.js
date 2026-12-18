@@ -239,3 +239,17 @@ test('con citas antiguas que se pisan manda la que más aprieta, no la más cerc
   assert.deepEqual([choque.motivo, choque.con.id, choque.limite], ['anterior', 901, min('11:30')]);
   assert.equal(conflicto(REGLAS, [larga, corta], { ...nuevo, inicio: min('11:30') }), null);
 });
+
+test('las horas van con el reloj: en punto y a y media aunque se abra a y cuarto', () => {
+  const reglas = { ...REGLAS, intervalo: 30 };
+  const abreTarde = [{ inicio: min('09:15'), fin: min('12:00'), ultima: true }];
+  const libres = horasDisponibles({ jornadas: abreTarde, citas: [], tipo: 'camilla|60', duracion: 60, reglas });
+  assert.deepEqual(libres.map((h) => h.inicio), ['09:30', '10:00', '10:30', '11:00']);
+  // Las nueve combinaciones siguen dando 90 o 120 minutos de inicio a inicio.
+  const tras = (existente, pedido) => horasDisponibles({
+    jornadas: DIA, citas: [cita('09:00', existente)], tipo: claveTipo(pedido.servicio, pedido.duracion), duracion: pedido.duracion, reglas,
+  })[0].inicio;
+  assert.deepEqual([tras(SHIATSU, SHIATSU), tras(SHIATSU, CAMILLA_60), tras(SHIATSU, CAMILLA_90)], ['10:30', '11:00', '11:00']);
+  assert.deepEqual([tras(CAMILLA_60, SHIATSU), tras(CAMILLA_60, CAMILLA_60), tras(CAMILLA_60, CAMILLA_90)], ['10:30', '11:00', '11:00']);
+  assert.deepEqual([tras(CAMILLA_90, SHIATSU), tras(CAMILLA_90, CAMILLA_60), tras(CAMILLA_90, CAMILLA_90)], ['11:00', '11:00', '11:00']);
+});

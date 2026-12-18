@@ -50,7 +50,7 @@ El administrador define tres tramos (mañana, mediodía y tarde) para cada día 
 la semana, y puede cambiarlos para una fecha concreta desde el calendario. Los
 tramos seguidos forman una jornada continua (p. ej. 9:00–19:00).
 
-Las horas se ofrecen en una rejilla (cada 15 minutos por defecto) y cada una se
+Las horas se ofrecen en una rejilla (en punto y a y media por defecto) y cada una se
 comprueba contra la cita anterior y la siguiente con una **matriz de limpieza**:
 los minutos que necesita la sala según qué masaje acaba y cuál empieza.
 

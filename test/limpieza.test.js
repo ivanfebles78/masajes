@@ -88,7 +88,7 @@ test('la configuración arranca con la matriz del requerimiento y exige sesión'
   assert.deepEqual(datos.tipos.map((t) => t.clave), ['shiatsu|75', 'camilla|60', 'camilla|90']);
   assert.deepEqual(datos.tipos[0], { clave: 'shiatsu|75', servicio: 'shiatsu', duracion: 75, nombre: 'Shiatsu Zen', extra: false });
   assert.deepEqual(datos.matriz, MATRIZ_LIMPIEZA);
-  assert.deepEqual([datos.cierre, datos.defecto, datos.intervalo], [0, 30, 15]);
+  assert.deepEqual([datos.cierre, datos.defecto, datos.intervalo], [0, 30, 30]);
   assert.deepEqual(datos.intervalos, [5, 10, 15, 20, 30, 60]);
   assert.deepEqual(datos.predeterminados.matriz, MATRIZ_LIMPIEZA);
   assert.deepEqual(datos.avisos, []);
@@ -296,14 +296,19 @@ test('los cambios de la matriz se guardan, se aplican al momento y avisan de las
   // La limpieza que se dibuja llega solo hasta donde empieza la cita siguiente.
   assert.deepEqual(dia.agenda[DIA].limpiezas, [{ inicio: '10:15', fin: '10:30', minutos: 15, cierre: false }]);
 
-  // Las horas nuevas ya siguen la regla nueva, en la web y al reservar: 10:30 + 75 + 30 = 12:15.
-  assert.equal((await horasDe(DIA, SHIATSU))[0], '12:15');
+  // Las horas nuevas ya siguen la regla nueva: 10:30 + 75 + 30 = 12:15, y la primera en punto o y media es 12:30.
+  assert.equal((await horasDe(DIA, SHIATSU))[0], '12:30');
   assert.equal((await reservar(DIA, '12:00', SHIATSU)).status, 409);
-  assert.equal((await reservar(DIA, '12:15', SHIATSU)).status, 201);
+  assert.equal((await reservar(DIA, '12:15', SHIATSU)).status, 409); // el cliente no reserva a y cuarto
+  assert.equal((await reservar(DIA, '12:30', SHIATSU)).status, 201);
 });
 
 test('el intervalo entre horas y la limpieza de cierre también se configuran', async () => {
   const DIA = '2027-01-11';
+  // De partida, solo en punto y a y media.
+  assert.deepEqual((await horasDe(DIA, CAMILLA_60)).slice(0, 3), ['09:00', '09:30', '10:00']);
+  assert.equal((await guardar({ intervalo: 15 })).status, 200);
+  assert.deepEqual((await horasDe(DIA, CAMILLA_60)).slice(0, 3), ['09:00', '09:15', '09:30']);
   assert.equal((await guardar({ intervalo: 30, cierre: 30 })).status, 200);
   const libres = await horasDe(DIA, CAMILLA_60);
   assert.deepEqual(libres.slice(0, 3), ['09:00', '09:30', '10:00']);
@@ -319,10 +324,10 @@ test('restaurar devuelve la matriz, el intervalo y el cierre a los valores de pa
   const restaurado = await admin('/limpieza/restaurar', { metodo: 'POST' });
   assert.equal(restaurado.status, 200);
   assert.deepEqual(restaurado.json.data.matriz, MATRIZ_LIMPIEZA);
-  assert.deepEqual([restaurado.json.data.cierre, restaurado.json.data.defecto, restaurado.json.data.intervalo], [0, 30, 15]);
+  assert.deepEqual([restaurado.json.data.cierre, restaurado.json.data.defecto, restaurado.json.data.intervalo], [0, 30, 30]);
   // Con 15 minutos entre shiatsus, las citas del día 16 vuelven a encajar.
   assert.deepEqual(restaurado.json.data.avisos.filter((a) => a.fecha === '2026-12-16'), []);
-  assert.deepEqual((await horasDe('2027-01-12', CAMILLA_60)).slice(0, 2), ['09:00', '09:15']);
+  assert.deepEqual((await horasDe('2027-01-12', CAMILLA_60)).slice(0, 2), ['09:00', '09:30']);
   assert.equal((await horasDe('2027-01-12', CAMILLA_60)).at(-1), '18:00');
 });
 
@@ -341,10 +346,10 @@ test('un tratamiento añadido entra en la matriz con la limpieza por defecto has
 
   const masaje = { servicio: reflexo.servicio, duracion: 45 };
   assert.equal((await reservar(DIA, '09:00', masaje)).status, 201);
-  assert.equal((await horasDe(DIA, SHIATSU))[0], '10:15'); // 45 de masaje + 30 por defecto
+  assert.equal((await horasDe(DIA, SHIATSU))[0], '10:30'); // 45 de masaje + 30 por defecto = 10:15 → 10:30
   const matriz = { ...datos.matriz, [reflexo.clave]: { ...datos.matriz[reflexo.clave], 'shiatsu|75': 0 } };
   assert.equal((await guardar({ matriz })).status, 200);
-  assert.equal((await horasDe(DIA, SHIATSU))[0], '09:45');
+  assert.equal((await horasDe(DIA, SHIATSU))[0], '10:00'); // sin limpieza: 9:45 → 10:00
   await admin('/limpieza/restaurar', { metodo: 'POST' });
 });
 

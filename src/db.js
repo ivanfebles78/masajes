@@ -108,6 +108,16 @@ async function migrarPlazoCuatroMeses(db) {
   await db.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
 }
 
+// Se ejecuta una sola vez: las horas se ofrecen solo en punto y a y media.
+// Solo se toca si seguía en los 15 minutos con que se estrenó; después manda el panel.
+async function migrarHorasEnPuntoYMedia(db) {
+  const marca = 'migracion_horas_en_punto_y_media';
+  const hecha = await db.query('SELECT 1 FROM ajustes WHERE clave = $1', [marca]);
+  if (hecha.rows.length > 0) return;
+  await db.query("UPDATE ajustes SET valor = '30' WHERE clave = 'intervalo_min' AND valor = '15'");
+  await db.query('INSERT INTO ajustes (clave, valor) VALUES ($1, $2)', [marca, '1']);
+}
+
 async function sembrar(db, env) {
   const admins = await db.query('SELECT 1 FROM administradores LIMIT 1');
   if (admins.rows.length === 0) {
@@ -141,6 +151,7 @@ async function sembrar(db, env) {
     }
   }
   await migrarPlazoCuatroMeses(db);
+  await migrarHorasEnPuntoYMedia(db);
 }
 
 export async function prepararBD(db, env = process.env) {
