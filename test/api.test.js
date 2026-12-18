@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { conectarBD, prepararBD } from '../src/db.js';
+import { horarioPorTramos } from './ayuda.js';
 import { crearNotificador, telefonoInternacional } from '../src/notificaciones.js';
 import { crearApp } from '../src/app.js';
 import { enviarRecordatorios } from '../src/calendario.js';
@@ -59,6 +60,7 @@ before(async () => {
   const env = { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA };
   db = await conectarBD(env);
   await prepararBD(db, env);
+  await horarioPorTramos(db);
   const fetchFalso = async (url, opciones) => {
     correosEnviados.push({ url, cuerpo: JSON.parse(opciones.body), auth: opciones.headers.Authorization });
     return new Response('{"id":"x"}', { status: 200 });

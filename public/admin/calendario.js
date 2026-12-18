@@ -1,10 +1,10 @@
 // Calendario del panel: horario de cada día del mes, con la opción de darle a
 // un día concreto un horario propio distinto del semanal.
-import { api, el, fechaISO, fechaLarga, mayuscula, NOMBRE_TURNO } from '/js/comun.js';
+import { api, el, fechaISO, fechaLarga, mayuscula } from '/js/comun.js';
 
 const $ = (id) => document.getElementById(id);
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const TURNOS = ['manana', 'mediodia', 'tarde'];
+const TRAMO_DEL_DIA = 'manana'; // la fila donde el servidor guarda el único tramo del día
 
 let ayuda = { intentar: async (f) => f(), avisar: () => {} };
 let visible = null; // { anio, mes }
@@ -54,21 +54,29 @@ function celda(dia) {
   dia.citas > 0 ? el('span', { class: 'cal__citas', text: `${dia.citas} ${dia.citas === 1 ? 'cita' : 'citas'}` }) : null);
 }
 
-function editorDeTurno(tramo) {
+/** Apertura y cierre del día: une los tramos abiertos que tuviera guardados. */
+function tramoDe(dia) {
+  const abiertos = dia.tramos.filter((t) => t.activo);
+  if (abiertos.length === 0) {
+    const base = dia.tramos.find((t) => t.turno === TRAMO_DEL_DIA) ?? { inicio: '09:00', fin: '21:00' };
+    return { inicio: base.inicio, fin: base.fin, activo: false };
+  }
+  return { inicio: abiertos.map((t) => t.inicio).sort()[0], fin: abiertos.map((t) => t.fin).sort().at(-1), activo: true };
+}
+
+function editorDeTramo(tramo) {
   const activo = el('input', { type: 'checkbox', checked: tramo.activo });
-  const inicio = el('input', { type: 'time', value: tramo.inicio, step: '300', 'aria-label': `Inicio ${NOMBRE_TURNO[tramo.turno]}` });
-  const fin = el('input', { type: 'time', value: tramo.fin, step: '300', 'aria-label': `Fin ${NOMBRE_TURNO[tramo.turno]}` });
+  const inicio = el('input', { type: 'time', value: tramo.inicio, step: '300', 'aria-label': 'Apertura' });
+  const fin = el('input', { type: 'time', value: tramo.fin, step: '300', 'aria-label': 'Cierre' });
   const nodo = el('div', { class: `turno-edit turno-edit--dia${tramo.activo ? '' : ' es-inactivo'}` },
-    el('label', { class: 'turno-edit__activo' }, activo, el('span', { class: 'turno-edit__nombre turno-edit__nombre--visible', text: NOMBRE_TURNO[tramo.turno] })),
+    el('label', { class: 'turno-edit__activo' }, activo, el('span', { class: 'turno-edit__nombre turno-edit__nombre--visible', text: 'Abierto' })),
     inicio, el('span', { class: 'turno-edit__guion', 'aria-hidden': 'true', text: '–' }), fin);
   activo.addEventListener('change', () => nodo.classList.toggle('es-inactivo', !activo.checked));
-  return { nodo, leer: () => ({ turno: tramo.turno, activo: activo.checked, inicio: inicio.value, fin: fin.value }) };
+  return { nodo, leer: () => ({ turno: TRAMO_DEL_DIA, activo: activo.checked, inicio: inicio.value, fin: fin.value }) };
 }
 
 function editorDelDia(dia) {
-  const editores = TURNOS.map((turno) => editorDeTurno(
-    dia.tramos.find((t) => t.turno === turno) ?? { turno, inicio: '09:00', fin: '13:30', activo: false },
-  ));
+  const editor = editorDeTramo(tramoDe(dia));
   const guardar = async (cuerpo, metodo, mensaje) => {
     const hecho = await ayuda.intentar(async () => {
       await api(`/api/admin/calendario/${dia.fecha}`, { metodo, cuerpo });
@@ -85,15 +93,15 @@ function editorDelDia(dia) {
       : 'Este día sigue el horario semanal. Cámbialo aquí solo para este día.' }),
     dia.cerrado_por_bloqueo ? el('p', { class: 'aviso', text: 'Este día está en «Días cerrados»: no se ofrece aunque le pongas horario.' }) : null,
     dia.citas > 0 ? el('p', { class: 'nota', text: `Ya tiene ${dia.citas} ${dia.citas === 1 ? 'cita reservada' : 'citas reservadas'}: cambiar el horario no las cancela.` }) : null,
-    editores.map((e) => e.nodo),
+    editor.nodo,
     el('div', { class: 'sec__botones' },
       el('button', {
         type: 'button', class: 'boton boton--bermellon', text: 'Guardar este día',
-        onclick: () => guardar({ horario: editores.map((e) => e.leer()) }, 'PUT', 'Horario del día guardado.'),
+        onclick: () => guardar({ horario: [editor.leer()] }, 'PUT', 'Horario del día guardado.'),
       }),
       el('button', {
         type: 'button', class: 'boton-mini', text: 'Cerrar este día',
-        onclick: () => guardar({ horario: editores.map((e) => ({ ...e.leer(), activo: false })) }, 'PUT', 'Día cerrado.'),
+        onclick: () => guardar({ horario: [{ ...editor.leer(), activo: false }] }, 'PUT', 'Día cerrado.'),
       }),
       dia.propio ? el('button', {
         type: 'button', class: 'boton-mini boton-mini--neutro', text: 'Volver al horario semanal',

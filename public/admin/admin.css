@@ -372,3 +372,7 @@
   .tramo__horas { flex-basis: 5rem; }
   .cita__accion { justify-content: flex-start; }
 }
+
+/* Horario de un solo tramo por día: día, casilla «Abierto», apertura y cierre. */
+.fila-horario--un-tramo { grid-template-columns: 7.5rem auto; }
+.fila-horario--un-tramo .turno-edit { grid-template-columns: 7.5rem var(--ancho-hora) auto var(--ancho-hora); }

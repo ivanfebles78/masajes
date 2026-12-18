@@ -166,7 +166,7 @@
       <section id="seccion-horario" role="tabpanel" hidden>
         <div class="titulo-seccion">
           <h1>Horario</h1>
-          <p class="nota">Arriba, el calendario del mes: pulsa un día para darle un horario distinto o cerrarlo. Abajo, el horario semanal que siguen los demás días.</p>
+          <p class="nota">Arriba, el calendario del mes: pulsa un día para darle otra apertura y otro cierre, o para cerrarlo. Abajo, el horario semanal que siguen los demás días.</p>
         </div>
         <div class="cal">
           <div class="cal__barra">
@@ -180,7 +180,7 @@
           <div id="cal-editor"></div>
         </div>
         <h2 class="titulo-apartado">Horario semanal</h2>
-        <p class="nota">Define el rango de cada turno. Los turnos seguidos forman una jornada continua; el cliente ve todas las horas libres del día que elija.</p>
+        <p class="nota">Cada día abre de un tirón, de la hora de apertura a la de cierre. El cliente ve todas las horas libres del día que elija.</p>
         <form id="form-horario">
           <div class="tabla-horario" id="tabla-horario-admin"></div>
           <button class="boton boton--bermellon" type="submit">Guardar horario</button>
@@ -190,18 +190,11 @@
       <section id="seccion-bloqueos" role="tabpanel" hidden>
         <div class="titulo-seccion">
           <h1>Días cerrados</h1>
-          <p class="nota">Festivos, vacaciones o un turno suelto que no quieras ofrecer.</p>
+          <p class="nota">Festivos y vacaciones: días enteros que no quieres ofrecer.</p>
         </div>
         <form class="filtro" id="form-bloqueo">
           <label>Fecha <input type="date" name="fecha" required></label>
-          <label>Turno
-            <select name="turno">
-              <option value="todo">Todo el día</option>
-              <option value="manana">Solo mañana</option>
-              <option value="mediodia">Solo mediodía</option>
-              <option value="tarde">Solo tarde</option>
-            </select>
-          </label>
+          <input type="hidden" name="turno" value="todo">
           <label>Motivo <input type="text" name="motivo" maxlength="120" placeholder="Festivo, vacaciones…"></label>
           <button class="boton boton--tinta" type="submit">Cerrar ese día</button>
         </form>

@@ -46,9 +46,12 @@ administración. Node 20+ · Express 5 · PostgreSQL · sin paso de compilación
 
 ### Cómo se calculan los huecos
 
-El administrador define tres tramos (mañana, mediodía y tarde) para cada día de
-la semana, y puede cambiarlos para una fecha concreta desde el calendario. Los
-tramos seguidos forman una jornada continua (p. ej. 9:00–19:00).
+Cada día abre de un tirón, de su hora de apertura a la de cierre (por defecto,
+de lunes a viernes de 9:00 a 21:00 y los sábados de 9:00 a 13:30). El
+administrador cambia esas horas en el horario semanal o, para una fecha
+concreta, desde el calendario. El tramo del día se guarda en la fila `manana`
+de `horario` / `horario_fechas`; las filas `mediodia` y `tarde` quedan de cuando
+el día se partía en tres turnos y ya no se usan.
 
 Las horas se ofrecen en una rejilla (en punto y a y media por defecto) y cada una se
 comprueba contra la cita anterior y la siguiente con una **matriz de limpieza**:

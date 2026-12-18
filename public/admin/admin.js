@@ -9,7 +9,6 @@ const SERVICIOS_FIJOS = Object.freeze({ shiatsu: 'Shiatsu Zen', camilla: 'Masaje
 // Se amplía con los tratamientos añadidos desde el panel (ver aplicarTratamientos).
 let NOMBRE_SERVICIO = SERVICIOS_FIJOS;
 const MS_AVISO = 4000;
-const TURNOS = ['manana', 'mediodia', 'tarde'];
 
 let temporizadorAviso = null;
 
@@ -241,7 +240,7 @@ async function cargarCitas() {
     return el('section', { class: 'dia-citas' },
       el('h2', { class: 'dia-citas__fecha', text: `${mayuscula(fechaLarga(fecha))} de ${fecha.slice(0, 4)}` },
         el('small', { text: `${activas} ${activas === 1 ? 'cita' : 'citas'}` }),
-        (agenda?.cerrados ?? []).map((turno) => el('span', { class: 'etiqueta etiqueta--cerrado', text: `${NOMBRE_TURNO[turno] ?? turno}: cerrado` }))),
+        (agenda?.cerrados ?? []).length > 0 ? el('span', { class: 'etiqueta etiqueta--cerrado', text: 'Día cerrado' }) : null),
       (agenda?.avisos ?? []).map((a) => el('p', { class: 'dia-citas__aviso', role: 'alert', text: textoDeAviso(a) })),
       // En el historial (de la más reciente a la más antigua) se listan solo las citas.
       historial ? citas.map(filaCita) : filasDelDia(citas, agenda));
@@ -386,31 +385,43 @@ async function cargarVales() {
 }
 
 /* ---------- Horario ---------- */
-function editorTurno(fila) {
-  const caja = el('div', { class: `turno-edit${fila.activo ? '' : ' es-inactivo'}`, 'data-dia': fila.dia_semana, 'data-turno': fila.turno });
-  const activo = el('input', { type: 'checkbox', checked: fila.activo, 'data-campo': 'activo' });
+// Cada día tiene un solo tramo, de la apertura al cierre. En el servidor se guarda
+// en la fila «manana»; las otras dos filas del día se envían inactivas.
+const TRAMO_DEL_DIA = 'manana';
+const OTRAS_FILAS = ['mediodia', 'tarde'];
+
+/** Apertura y cierre de un día a partir de sus filas (une las que hubiera abiertas). */
+function tramoDelDia(filas) {
+  const abiertas = filas.filter((f) => f.activo);
+  if (abiertas.length === 0) {
+    const base = filas.find((f) => f.turno === TRAMO_DEL_DIA) ?? { inicio: '09:00', fin: '21:00' };
+    return { inicio: base.inicio, fin: base.fin, activo: false };
+  }
+  return {
+    inicio: abiertas.map((f) => f.inicio).sort()[0],
+    fin: abiertas.map((f) => f.fin).sort().at(-1),
+    activo: true,
+  };
+}
+
+function editorDia(dia, nombre, tramo) {
+  const caja = el('div', { class: `turno-edit${tramo.activo ? '' : ' es-inactivo'}`, 'data-dia': dia });
+  const activo = el('input', { type: 'checkbox', checked: tramo.activo, 'data-campo': 'activo' });
   activo.addEventListener('change', () => caja.classList.toggle('es-inactivo', !activo.checked));
   caja.append(
-    el('label', { class: 'turno-edit__activo' }, activo, el('span', { class: 'turno-edit__nombre', text: NOMBRE_TURNO[fila.turno] })),
-    el('input', { type: 'time', value: fila.inicio, step: '300', 'data-campo': 'inicio', 'aria-label': `Inicio ${NOMBRE_TURNO[fila.turno]} ${DIAS[fila.dia_semana - 1]}` }),
+    el('label', { class: 'turno-edit__activo' }, activo, el('span', { class: 'turno-edit__nombre turno-edit__nombre--visible', text: 'Abierto' })),
+    el('input', { type: 'time', value: tramo.inicio, step: '300', 'data-campo': 'inicio', 'aria-label': `Apertura del ${nombre.toLowerCase()}` }),
     el('span', { class: 'turno-edit__guion', 'aria-hidden': 'true', text: '–' }),
-    el('input', { type: 'time', value: fila.fin, step: '300', 'data-campo': 'fin', 'aria-label': `Fin ${NOMBRE_TURNO[fila.turno]} ${DIAS[fila.dia_semana - 1]}` }),
+    el('input', { type: 'time', value: tramo.fin, step: '300', 'data-campo': 'fin', 'aria-label': `Cierre del ${nombre.toLowerCase()}` }),
   );
   return caja;
 }
 
 function pintarHorario(horario) {
-  const filas = DIAS.map((nombre, i) => {
-    const delDia = horario.filter((h) => h.dia_semana === i + 1);
-    const orden = TURNOS.map((t) => delDia.find((h) => h.turno === t)).filter(Boolean);
-    return el('div', { class: 'fila-horario' },
-      el('p', { class: 'fila-horario__dia', text: nombre }),
-      orden.map(editorTurno));
-  });
-  const cabecera = el('div', { class: 'fila-horario fila-horario--cabecera', 'aria-hidden': 'true' },
-    el('span'),
-    TURNOS.map((turno) => el('span', { text: NOMBRE_TURNO[turno] })));
-  $('tabla-horario-admin').replaceChildren(cabecera, ...filas);
+  const filas = DIAS.map((nombre, i) => el('div', { class: 'fila-horario fila-horario--un-tramo' },
+    el('p', { class: 'fila-horario__dia', text: nombre }),
+    editorDia(i + 1, nombre, tramoDelDia(horario.filter((h) => h.dia_semana === i + 1)))));
+  $('tabla-horario-admin').replaceChildren(...filas);
 }
 
 async function cargarHorario() {
@@ -420,13 +431,17 @@ async function cargarHorario() {
 
 async function guardarHorario(evento) {
   evento.preventDefault();
-  const horario = [...document.querySelectorAll('.turno-edit')].map((caja) => ({
-    dia_semana: Number(caja.dataset.dia),
-    turno: caja.dataset.turno,
-    activo: caja.querySelector('[data-campo="activo"]').checked,
-    inicio: caja.querySelector('[data-campo="inicio"]').value,
-    fin: caja.querySelector('[data-campo="fin"]').value,
-  }));
+  const horario = [...document.querySelectorAll('#tabla-horario-admin .turno-edit')].flatMap((caja) => {
+    const tramo = {
+      dia_semana: Number(caja.dataset.dia),
+      inicio: caja.querySelector('[data-campo="inicio"]').value,
+      fin: caja.querySelector('[data-campo="fin"]').value,
+    };
+    return [
+      { ...tramo, turno: TRAMO_DEL_DIA, activo: caja.querySelector('[data-campo="activo"]').checked },
+      ...OTRAS_FILAS.map((turno) => ({ ...tramo, turno, activo: false })),
+    ];
+  });
   const datos = await intentar(() => api('/api/admin/horario', { metodo: 'PUT', cuerpo: { horario } }));
   if (!datos) return;
   pintarHorario(datos.horario);
@@ -441,7 +456,7 @@ async function cargarBloqueos() {
     el('div', {},
       el('strong', { text: mayuscula(fechaLarga(b.fecha)) }),
       ' ',
-      el('span', { text: `${b.turno ? `Solo ${NOMBRE_TURNO[b.turno].toLowerCase()}` : 'Todo el día'}${b.motivo ? ` · ${b.motivo}` : ''}` })),
+      el('span', { text: `${b.turno ? `Solo ${NOMBRE_TURNO[b.turno].toLowerCase()} (cierre antiguo)` : 'Todo el día'}${b.motivo ? ` · ${b.motivo}` : ''}` })),
     el('button', { type: 'button', class: 'boton-mini', text: 'Quitar', onclick: () => quitarBloqueo(b.id) })));
   $('lista-bloqueos').replaceChildren(
     ...(filas.length > 0 ? filas : [el('li', {}, el('span', { text: 'No hay días cerrados próximamente.' }))]),

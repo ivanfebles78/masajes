@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { conectarBD, prepararBD } from '../src/db.js';
+import { horarioPorTramos } from './ayuda.js';
 import { crearNotificador } from '../src/notificaciones.js';
 import { crearPagos } from '../src/pagos.js';
 import { crearApp } from '../src/app.js';
@@ -75,6 +76,7 @@ before(async () => {
   const env = { NODE_ENV: 'test', ADMIN_PASSWORD: 'clave-de-pruebas-1' };
   db = await conectarBD(env);
   await prepararBD(db, env);
+  await horarioPorTramos(db);
   const notificador = crearNotificador({
     env: { RESEND_API_KEY: 're_prueba', MAIL_FROM: 'PausatZen <citas@ejemplo.test>' },
     fetchImpl: async (_url, opciones) => {

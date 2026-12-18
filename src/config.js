@@ -80,17 +80,22 @@ export const AJUSTES_RENOMBRADOS = Object.freeze([
   { clave: 'telefono_salon', antes: [''], ahora: '+34 680 72 96 31' },
 ]);
 
+// Cada día tiene un solo tramo, de la apertura al cierre. Se guarda en la fila
+// «manana» de la tabla `horario`; las filas «mediodia» y «tarde» quedan de
+// cuando el día se partía en tres turnos y ya no se usan (inactivas).
+export const TRAMO_DEL_DIA = 'manana';
+export const CIERRE_LABORABLE = '21:00';
 const TRAMOS = Object.freeze({
   manana: { inicio: '09:00', fin: '13:30' },
   mediodia: { inicio: '13:30', fin: '16:30' },
   tarde: { inicio: '16:30', fin: '19:00' },
 });
 
-// Turnos abiertos por defecto: de lunes a viernes jornada continua de 9:00 a
-// 19:00; sábados solo por la mañana; domingos cerrado.
-function turnosAbiertos(dia) {
-  if (dia <= 5) return TURNOS;
-  return dia === 6 ? ['manana'] : [];
+// Por defecto: de lunes a viernes de 9:00 a 21:00; sábados de 9:00 a 13:30; domingos cerrado.
+function filaPorDefecto(dia, turno) {
+  if (turno !== TRAMO_DEL_DIA) return { ...TRAMOS[turno], activo: false };
+  if (dia <= 5) return { inicio: '09:00', fin: CIERRE_LABORABLE, activo: true };
+  return { ...TRAMOS.manana, activo: dia === 6 };
 }
 
 // dia_semana: 1 = lunes … 7 = domingo (ISO).
@@ -98,8 +103,7 @@ export const HORARIO_POR_DEFECTO = Object.freeze(
   [1, 2, 3, 4, 5, 6, 7].flatMap((dia) => TURNOS.map((turno) => ({
     dia_semana: dia,
     turno,
-    ...TRAMOS[turno],
-    activo: turnosAbiertos(dia).includes(turno),
+    ...filaPorDefecto(dia, turno),
   }))),
 );
 

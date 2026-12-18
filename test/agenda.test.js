@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
 import { conectarBD, prepararBD } from '../src/db.js';
+import { horarioPorTramos } from './ayuda.js';
 import { crearNotificador } from '../src/notificaciones.js';
 import { crearApp } from '../src/app.js';
 import { crearAgenda } from '../src/agenda.js';
@@ -70,6 +71,7 @@ before(async () => {
   const env = { NODE_ENV: 'test', ADMIN_PASSWORD: CLAVE_PRUEBA };
   db = await conectarBD(env);
   await prepararBD(db, env);
+  await horarioPorTramos(db);
   const agenda = crearAgenda({
     env: { GOOGLE_CALENDAR_CREDENTIALS: JSON.stringify({ client_email: CORREO_SERVICIO, private_key: privateKey }) },
     fetchImpl: googleFalso, log: silencio, reloj: () => AHORA.getTime(),
