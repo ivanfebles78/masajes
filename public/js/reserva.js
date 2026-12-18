@@ -53,6 +53,8 @@ function precioDe(servicio, duracion) {
 }
 
 function elegirServicio(servicio, duracion) {
+  // Si ya había una hora elegida, se conserva solo si sigue libre para el masaje nuevo.
+  const horaElegida = estado.fecha ? estado.hora : null;
   cambiar({ servicio, duracion, hora: null });
   pintarServicios();
   ocultarDesde('dia');
@@ -60,7 +62,7 @@ function elegirServicio(servicio, duracion) {
   mostrarPaso('paso-dia');
   if (estado.fecha) {
     mostrarPaso('paso-hora');
-    cargarHuecos();
+    cargarHuecos(horaElegida);
   }
 }
 
@@ -136,17 +138,35 @@ async function elegirDia(fecha) {
 /* ---------- Paso 3: hora ---------- */
 const clavePedido = () => `${estado.fecha}|${estado.servicio}|${estado.duracion}`;
 
-async function cargarHuecos() {
+let numeroDePedido = 0;
+
+/**
+ * Pide al servidor las horas libres del día y el masaje elegidos. Solo se pinta
+ * la respuesta del último pedido: si el cliente cambió de masaje o de día
+ * mientras cargaba, la respuesta vieja se descarta (también si falla).
+ * @param {string|null} horaElegida hora que se quiere conservar si sigue libre
+ */
+async function cargarHuecos(horaElegida = null) {
   const zona = $('zona-huecos');
-  zona.replaceChildren(el('p', { class: 'cargando', text: t('huecos.buscando') }));
+  zona.setAttribute('aria-busy', 'true');
+  zona.replaceChildren(el('p', { class: 'cargando', role: 'status', text: t('huecos.buscando') }));
   const consulta = new URLSearchParams({ fecha: estado.fecha, servicio: estado.servicio, duracion: estado.duracion });
   const pedido = clavePedido();
+  const numero = (numeroDePedido += 1);
+  const esElUltimo = () => numero === numeroDePedido && pedido === clavePedido();
   try {
     const datos = await api(`/api/disponibilidad?${consulta}`);
-    // Si el cliente cambió de opinión mientras cargaba, se descarta la respuesta.
-    if (pedido !== clavePedido()) return;
-    zona.replaceChildren(datos.huecos.length > 0 ? listaHuecos(datos.huecos) : sinHuecos());
+    if (!esElUltimo()) return;
+    zona.setAttribute('aria-busy', 'false');
+    if (datos.huecos.length === 0) return zona.replaceChildren(sinHuecos());
+    if (horaElegida && datos.huecos.includes(horaElegida)) return elegirHora(horaElegida, datos.huecos);
+    const perdida = horaElegida
+      ? [el('p', { class: 'nota', role: 'status', text: t('huecos.horaPerdida', { hora: horaElegida }) })]
+      : [];
+    zona.replaceChildren(...perdida, listaHuecos(datos.huecos));
   } catch (err) {
+    if (!esElUltimo()) return;
+    zona.setAttribute('aria-busy', 'false');
     zona.replaceChildren(el('p', { class: 'aviso', text: err.message }));
   }
 }
@@ -161,7 +181,7 @@ function listaHuecos(huecos) {
 
 function sinHuecos() {
   return el('div', { class: 'sin-huecos' },
-    el('p', { text: t('huecos.ningunoDia', { fecha: fechaLarga(estado.fecha) }) }),
+    el('p', { text: t('huecos.ningunoDia') }),
     el('div', { class: 'sin-huecos__acciones' },
       el('button', { type: 'button', class: 'boton boton--tinta', onclick: volverAlDia, text: t('huecos.otroDia') })));
 }
@@ -223,7 +243,7 @@ async function enviar(evento) {
       cambiar({ hora: null });
       $('paso-datos').hidden = true;
       await cargarHuecos();
-      avisar('aviso-general', err.message);
+      avisar('aviso-general', err.campo === 'hora' ? t('huecos.yaNoDisponible') : err.message);
       $('paso-hora').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else {
       avisar('aviso-datos', err.message);

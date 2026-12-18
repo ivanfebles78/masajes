@@ -80,7 +80,7 @@
               <div class="campo campo--ancho"><label for="nc-comentario">Comentario (opcional)</label><input id="nc-comentario" name="comentario" type="text" maxlength="500"></div>
             </div>
             <label class="casilla"><input type="checkbox" name="avisar" checked> Enviar la confirmación al cliente (si has puesto correo o teléfono)</label>
-            <p class="nota">Puedes ponerla en cualquier día y hora, también fuera del horario. Solo se impide que se pise con otra cita.</p>
+            <p class="nota">Puedes ponerla en cualquier día y hora, también fuera del horario. Solo se impide que se pise con otra cita o con el tiempo de limpieza entre masajes.</p>
             <button class="boton boton--bermellon" type="submit">Crear cita</button>
           </form>
         </details>
@@ -101,6 +101,15 @@
             <button class="boton boton--tinta" type="submit">Ver</button>
           </form>
         </div>
+        <ul class="leyenda" id="leyenda-citas" aria-label="Colores de la agenda">
+          <li><span class="leyenda__color leyenda__color--shiatsu"></span>Shiatsu Zen</li>
+          <li><span class="leyenda__color leyenda__color--camilla-60"></span>Camilla 60 min</li>
+          <li><span class="leyenda__color leyenda__color--camilla-90"></span>Camilla 90 min</li>
+          <li><span class="leyenda__color leyenda__color--extra"></span>Otros tratamientos</li>
+          <li><span class="leyenda__color leyenda__color--limpieza"></span>Limpieza y preparación</li>
+          <li><span class="leyenda__color leyenda__color--libre"></span>Libre</li>
+          <li><span class="leyenda__color leyenda__color--cerrado"></span>Cerrado o bloqueado</li>
+        </ul>
         <div id="lista-citas"></div>
       </section>
 
@@ -213,7 +222,6 @@
             <div class="campos-dos">
               <div class="campo"><label for="aj-antelacion">Antelación mínima (horas)</label><input id="aj-antelacion" name="antelacion_horas" type="number" min="0" max="72" required></div>
               <div class="campo"><label for="aj-max">Reservar hasta (días vista)</label><input id="aj-max" name="max_dias" type="number" min="1" max="365" required></div>
-              <div class="campo"><label for="aj-limpieza">Limpieza de la sala tras cada masaje (minutos)</label><input id="aj-limpieza" name="limpieza_min" type="number" min="0" max="120" step="5" required></div>
             </div>
             <button class="boton boton--bermellon" type="submit">Guardar ajustes</button>
           </form>
@@ -225,6 +233,30 @@
             <button class="boton boton--tinta" type="submit">Cambiar contraseña</button>
           </form>
         </div>
+
+        <section class="tarjeta limpieza" id="limpieza" aria-labelledby="limpieza-titulo">
+          <h2 id="limpieza-titulo">Tiempos de limpieza y preparación</h2>
+          <p class="nota">Minutos que necesita la sala entre dos masajes, según cuál acaba y cuál empieza. Con ellos se calculan las horas que ve el cliente y las que se pueden anotar aquí. Cambiarlos no mueve ni cancela ninguna cita ya reservada.</p>
+          <form id="form-limpieza">
+            <div class="vistas limpieza__vistas" role="group" aria-label="Qué muestra la tabla">
+              <button type="button" class="vista" data-limpieza-vista="limpieza" aria-pressed="true">Limpieza y preparación</button>
+              <button type="button" class="vista" data-limpieza-vista="separacion" aria-pressed="false">Separación total entre inicios</button>
+            </div>
+            <div class="matriz__marco"><table class="matriz" id="limpieza-tabla"></table></div>
+            <p class="nota" id="limpieza-pie"></p>
+            <div class="rejilla-cita">
+              <div class="campo"><label for="limpieza-intervalo">Horas que se ofrecen</label><select id="limpieza-intervalo" name="intervalo"></select></div>
+              <div class="campo"><label for="limpieza-cierre">Limpieza tras el último masaje del día (min)</label><input id="limpieza-cierre" name="cierre" type="number" min="0" max="120" step="5" required></div>
+              <div class="campo"><label for="limpieza-defecto">Limpieza para tratamientos nuevos, hasta ponerles la suya (min)</label><input id="limpieza-defecto" name="defecto" type="number" min="0" max="120" step="5" required></div>
+            </div>
+            <p class="nota">Con limpieza de cierre, el último masaje tiene que acabar esos minutos antes de la hora de cierre. La duración de cada masaje y el horario se cambian en «Precios» y «Horario».</p>
+            <div class="agenda__botones">
+              <button class="boton boton--bermellon" type="submit" id="limpieza-guardar">Guardar cambios</button>
+              <button class="boton-mini" type="button" id="limpieza-restaurar">Restaurar valores predeterminados</button>
+            </div>
+          </form>
+          <div class="limpieza__avisos" id="limpieza-avisos" role="status" hidden></div>
+        </section>
 
         <section class="tarjeta agenda" id="agenda" aria-labelledby="agenda-titulo">
           <div class="agenda__cabecera">
@@ -275,5 +307,6 @@
 
   <script type="module" src="/admin/admin.js"></script>
   <script type="module" src="/admin/agenda.js"></script>
+  <script type="module" src="/admin/limpieza.js"></script>
 </body>
 </html>

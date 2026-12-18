@@ -1,13 +1,16 @@
-// Reglas de negocio: disponibilidad y creación de citas.
+// Reglas de negocio: disponibilidad, creación y cambio de citas.
 import { AJUSTES_POR_DEFECTO, LIMITES, TURNOS } from './config.js';
 import {
   aHora,
   aMinutos,
   ahoraEnSalon,
+  diaSemanaISO,
   diasEntre,
-  huecosLibres,
   jornadaContinua,
 } from './slots.js';
+import { claveTipo, conflicto, horasDisponibles } from './motor.js';
+import { leerReglas } from './limpieza.js';
+import { nombreDeServicio } from './tratamientos.js';
 import { valeParaCita } from './vales.js';
 import { tramosDelDia } from './calendario.js';
 
@@ -15,8 +18,9 @@ const COD_DUPLICADO = '23505';
 
 export class ErrorHuecoOcupado extends Error {
   constructor() {
-    super('Ese hueco acaba de reservarse. Elige otro, por favor.');
+    super('Lo sentimos, esta hora acaba de dejar de estar disponible. Por favor, selecciona otra hora.');
     this.status = 409;
+    this.campo = 'hora';
   }
 }
 
@@ -50,7 +54,6 @@ export async function leerAjustes(db) {
     email_contacto: crudos.email_contacto,
     antelacion_horas: Number(crudos.antelacion_horas),
     max_dias: Number(crudos.max_dias),
-    limpieza_min: Number(crudos.limpieza_min),
   };
 }
 
@@ -61,73 +64,117 @@ export async function leerHorario(db) {
   return rows;
 }
 
-/** Turnos que el administrador ha cerrado en una fecha concreta. */
-async function turnosBloqueados(db, fecha) {
-  const { rows } = await db.query('SELECT turno FROM dias_bloqueados WHERE fecha = $1', [fecha]);
-  if (rows.some((r) => r.turno === null)) return new Set(TURNOS);
-  return new Set(rows.map((r) => r.turno));
-}
-
-async function citasDelDia(db, fecha) {
-  const { rows } = await db.query(
-    "SELECT hora, duracion_min FROM citas WHERE fecha = $1 AND estado = 'confirmada'",
-    [fecha],
-  );
-  return rows.map((r) => {
-    const inicio = aMinutos(r.hora);
-    return { inicio, fin: inicio + r.duracion_min };
-  });
+/**
+ * Horario que rige en cada fecha de un rango: los tramos propios del día (o los
+ * de su día de la semana) y los turnos cerrados a mano. Tres consultas para
+ * todo el rango, sea un día o varios meses.
+ * @param {string[]} fechas
+ * @returns {Promise<Map<string, {abiertos: {turno: string, inicio: number, fin: number}[], cerrados: string[]}>>}
+ *   `abiertos`: turnos en los que se atiende; `cerrados`: turnos que abrirían pero están bloqueados.
+ */
+export async function horarioDeFechas(db, fechas) {
+  if (fechas.length === 0) return new Map();
+  const ordenadas = [...fechas].sort();
+  const rango = [ordenadas[0], ordenadas.at(-1)];
+  const [semanal, propios, bloqueos] = await Promise.all([
+    db.query('SELECT dia_semana, turno, inicio, fin, activo FROM horario ORDER BY inicio, turno'),
+    db.query(
+      `SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, turno, inicio, fin, activo
+       FROM horario_fechas WHERE fecha BETWEEN $1 AND $2 ORDER BY inicio, turno`,
+      rango,
+    ),
+    db.query(
+      "SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, turno FROM dias_bloqueados WHERE fecha BETWEEN $1 AND $2",
+      rango,
+    ),
+  ]);
+  return new Map(ordenadas.map((fecha) => {
+    const delDia = propios.rows.filter((r) => r.fecha === fecha);
+    const tramos = delDia.length > 0 ? delDia : semanal.rows.filter((r) => r.dia_semana === diaSemanaISO(fecha));
+    const bloqueosDelDia = bloqueos.rows.filter((r) => r.fecha === fecha);
+    const bloqueados = bloqueosDelDia.some((r) => r.turno === null)
+      ? new Set(TURNOS)
+      : new Set(bloqueosDelDia.map((r) => r.turno));
+    const activos = tramos.filter((r) => r.activo);
+    return [fecha, {
+      abiertos: activos
+        .filter((r) => !bloqueados.has(r.turno))
+        .map((r) => ({ turno: r.turno, inicio: aMinutos(r.inicio), fin: aMinutos(r.fin) })),
+      cerrados: activos.filter((r) => bloqueados.has(r.turno)).map((r) => r.turno),
+    }];
+  }));
 }
 
 /**
- * Huecos libres de un día. Sin `turno` devuelve los de toda la jornada; con
- * él, solo los que empiezan dentro de ese turno.
+ * Jornadas continuas de un día (los turnos seguidos cuentan como un bloque,
+ * p. ej. 9:00–19:00). Con `turno` solo se devuelve la jornada de ese turno,
+ * con su tramo como ventana de horas de inicio.
+ * @returns {import('./motor.js').Jornada[]}
  */
-export async function disponibilidad(db, { fecha, turno = null, duracion }, instante = new Date()) {
+export function jornadasDe(abiertos, turno = null) {
+  const pedidos = turno ? abiertos.filter((t) => t.turno === turno) : abiertos;
+  if (pedidos.length === 0) return [];
+  const cierreDelDia = Math.max(...abiertos.map((t) => t.fin));
+  const porInicio = new Map();
+  for (const tramo of pedidos) {
+    const jornada = jornadaContinua(abiertos, tramo.turno);
+    porInicio.set(jornada.inicio, {
+      ...jornada,
+      ultima: jornada.fin === cierreDelDia,
+      ventana: turno ? { inicio: tramo.inicio, fin: tramo.fin } : null,
+    });
+  }
+  return [...porInicio.values()];
+}
+
+/** Fila de la tabla `citas` como masaje del motor. */
+export function comoMasaje({ id, hora, servicio, duracion_min: duracion }) {
+  return { id, inicio: aMinutos(hora), duracion, tipo: claveTipo(servicio, duracion), servicio };
+}
+
+/** Citas confirmadas de un día. `salvo`: una cita que no cuenta (la que se está cambiando). */
+async function citasDelDia(db, fecha, salvo = null) {
+  const { rows } = await db.query(
+    "SELECT id, hora, servicio, duracion_min FROM citas WHERE fecha = $1 AND estado = 'confirmada'",
+    [fecha],
+  );
+  return rows.filter((r) => r.id !== salvo).map(comoMasaje);
+}
+
+/**
+ * Horas libres de un día para un masaje. Sin `turno` devuelve las de toda la
+ * jornada; con él, solo las que empiezan dentro de ese turno.
+ * @returns {Promise<{abierto: boolean, motivo: string | null, huecos: string[], horas: {inicio: string, fin: string}[]}>}
+ */
+export async function disponibilidad(db, { fecha, turno = null, servicio, duracion }, instante = new Date()) {
   const ajustes = await leerAjustes(db);
   const ahora = ahoraEnSalon(instante);
   const distancia = diasEntre(ahora.fecha, fecha);
   if (distancia < 0 || distancia > ajustes.max_dias) {
-    return { abierto: false, motivo: 'fuera_de_rango', huecos: [] };
+    return { abierto: false, motivo: 'fuera_de_rango', huecos: [], horas: [] };
   }
 
-  const { tramos } = await tramosDelDia(db, fecha);
-  const bloqueados = await turnosBloqueados(db, fecha);
-  const abiertos = tramos
-    .filter((r) => r.activo && !bloqueados.has(r.turno))
-    .map((r) => ({ turno: r.turno, inicio: aMinutos(r.inicio), fin: aMinutos(r.fin) }));
-  const pedidos = turno ? abiertos.filter((t) => t.turno === turno) : abiertos;
-  if (pedidos.length === 0) return { abierto: false, motivo: 'cerrado', huecos: [] };
+  const { abiertos } = (await horarioDeFechas(db, [fecha])).get(fecha);
+  const jornadas = jornadasDe(abiertos, turno);
+  if (jornadas.length === 0) return { abierto: false, motivo: 'cerrado', huecos: [], horas: [] };
 
-  // Los huecos se calculan sobre cada jornada continua (p. ej. 9:00–19:00):
-  // los turnos seguidos cuentan como un solo bloque.
-  const ocupadas = await citasDelDia(db, fecha);
-  const jornadas = new Map();
-  for (const tramo of pedidos) {
-    const jornada = jornadaContinua(abiertos, tramo.turno);
-    jornadas.set(jornada.inicio, { ...jornada, ventana: turno ? tramo : null });
-  }
-  const huecos = [...jornadas.values()].flatMap((jornada) => huecosLibres({
-    inicio: jornada.inicio,
-    fin: jornada.fin,
-    duracion,
-    ocupadas,
-    fecha,
-    ahora,
-    antelacionMin: ajustes.antelacion_horas * 60,
-    ventana: jornada.ventana,
-    limpieza: ajustes.limpieza_min,
-  }));
-  return { abierto: true, motivo: null, huecos: [...new Set(huecos)].sort() };
+  const [citas, reglas] = await Promise.all([citasDelDia(db, fecha), leerReglas(db)]);
+  // Primer minuto del día en que se puede empezar: la hora actual más la antelación.
+  const desde = ahora.minutos + ajustes.antelacion_horas * 60 - distancia * LIMITES.MINUTOS_DIA;
+  const horas = horasDisponibles({ jornadas, citas, tipo: claveTipo(servicio, duracion), duracion, reglas, desde });
+  return { abierto: true, motivo: null, huecos: horas.map((h) => h.inicio), horas };
 }
+
+/** Serializa los cambios de citas de un mismo día: quien llega segundo espera y vuelve a comprobar. */
+const bloquearDia = (tx, fecha) => tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [fecha]);
 
 export async function crearCita(db, datos, instante = new Date()) {
   try {
     return await db.transaccion(async (tx) => {
-      // Serializa las reservas del mismo día: sin esto, dos masajes de distinta
-      // duración podrían solaparse si se piden a la vez.
-      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [datos.fecha]);
-      const { huecos } = await disponibilidad(tx, { fecha: datos.fecha, duracion: datos.duracion }, instante);
+      // Sin el bloqueo, dos reservas a horas distintas pero incompatibles
+      // (demasiado juntas) podrían pasar las dos la comprobación a la vez.
+      await bloquearDia(tx, datos.fecha);
+      const { huecos } = await disponibilidad(tx, datos, instante);
       if (!huecos.includes(datos.hora)) throw new ErrorHuecoOcupado();
       // Freno al acaparamiento de huecos y al envío de avisos a terceros.
       const activas = await citasActivasDeContacto(tx, datos, ahoraEnSalon(instante).fecha);
@@ -148,11 +195,31 @@ export async function crearCita(db, datos, instante = new Date()) {
   }
 }
 
+const etiquetaDe = (masaje) => `${nombreDeServicio(masaje.servicio) ?? 'Masaje'} · ${masaje.duracion} min`;
+
 export class ErrorSolape extends Error {
   constructor(otra) {
-    super(`Se solapa con otra cita de ese día, de ${aHora(otra.inicio)} a ${aHora(otra.fin)}.`);
+    super(`Se solapa con otra cita de ese día, de ${aHora(otra.inicio)} a ${aHora(otra.inicio + otra.duracion)}.`);
     this.status = 409;
     this.campo = 'hora';
+  }
+}
+
+/** La cita no deja el tiempo de limpieza que pide la matriz con la cita vecina. */
+export class ErrorSeparacion extends Error {
+  constructor({ motivo, con, limite }) {
+    super(motivo === 'anterior'
+      ? `Queda demasiado cerca de la cita de las ${aHora(con.inicio)} (${etiquetaDe(con)}): contando la limpieza, no puede empezar antes de las ${aHora(limite)}.`
+      : `No deja tiempo de limpieza antes de la cita de las ${aHora(con.inicio)} (${etiquetaDe(con)}): tendría que empezar a las ${aHora(Math.max(limite, 0))} como muy tarde.`);
+    this.status = 409;
+    this.campo = 'hora';
+  }
+}
+
+export class ErrorCitaNoExiste extends Error {
+  constructor() {
+    super('La cita no existe o está cancelada.');
+    this.status = 404;
   }
 }
 
@@ -168,16 +235,28 @@ async function turnoDeHora(db, fecha, hora) {
 }
 
 /**
- * Cita creada por el administrador. No se ciñe al horario, a la antelación ni
- * a los huecos encadenados: solo se impide que se solape con otra cita.
+ * Comprueba que una cita puesta por el administrador cabe en su día. No se
+ * ciñe al horario ni a la antelación, pero sí a las mismas reglas de
+ * separación que la web. En fechas ya pasadas (citas que se anotan para el
+ * historial) solo se impide que se pise con otra.
  */
-export async function crearCitaAdmin(db, datos) {
+async function comprobarHuecoAdmin(tx, { fecha, hora, servicio, duracion }, { hoy, salvo = null }) {
+  const citas = await citasDelDia(tx, fecha, salvo);
+  const nuevo = { inicio: aMinutos(hora), duracion, tipo: claveTipo(servicio, duracion) };
+  if (fecha < hoy) {
+    const pisada = citas.find((c) => nuevo.inicio < c.inicio + c.duracion && c.inicio < nuevo.inicio + duracion);
+    if (pisada) throw new ErrorSolape(pisada);
+    return;
+  }
+  const choque = conflicto(await leerReglas(tx), citas, nuevo);
+  if (choque) throw choque.motivo === 'solape' ? new ErrorSolape(choque.con) : new ErrorSeparacion(choque);
+}
+
+/** Cita creada por el administrador (ver comprobarHuecoAdmin). */
+export async function crearCitaAdmin(db, datos, instante = new Date()) {
   return db.transaccion(async (tx) => {
-    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [datos.fecha]);
-    const inicio = aMinutos(datos.hora);
-    const fin = inicio + datos.duracion;
-    const otra = (await citasDelDia(tx, datos.fecha)).find((c) => inicio < c.fin && c.inicio < fin);
-    if (otra) throw new ErrorSolape(otra);
+    await bloquearDia(tx, datos.fecha);
+    await comprobarHuecoAdmin(tx, datos, { hoy: ahoraEnSalon(instante).fecha });
     const turno = await turnoDeHora(tx, datos.fecha, datos.hora);
     const { rows } = await tx.query(
       `INSERT INTO citas (fecha, hora, turno, servicio, duracion_min, nombre, telefono, email, canal, comentario)
@@ -186,6 +265,45 @@ export async function crearCitaAdmin(db, datos) {
         datos.nombre, datos.telefono, datos.email, datos.canal, datos.comentario ?? ''],
     );
     return { ...datos, id: rows[0].id, turno };
+  });
+}
+
+/**
+ * Cambia una cita de día o de hora. Se valida en su nueva posición sin contarse
+ * a sí misma, y conserva su masaje y su duración.
+ * @returns {Promise<{anterior: object, cita: object}>} la cita antes y después del cambio
+ */
+export async function moverCita(db, id, { fecha, hora }, instante = new Date()) {
+  return db.transaccion(async (tx) => {
+    const leer = async () => (await tx.query(
+      `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, hora, servicio, duracion_min AS duracion,
+              nombre, telefono, email, comentario, google_evento_id
+       FROM citas WHERE id = $1 AND estado = 'confirmada'`,
+      [id],
+    )).rows[0];
+    const anterior = await leer();
+    if (!anterior) throw new ErrorCitaNoExiste();
+    if (aMinutos(hora) + anterior.duracion > LIMITES.MINUTOS_DIA) {
+      throw Object.assign(new Error('La cita no puede terminar después de medianoche.'), { status: 400, campo: 'hora' });
+    }
+    // Siempre en el mismo orden, para que dos cambios cruzados no se bloqueen entre sí.
+    for (const dia of [...new Set([anterior.fecha, fecha])].sort()) await bloquearDia(tx, dia);
+    // Con los días ya bloqueados se vuelve a leer: otro cambio pudo adelantarse.
+    const ahora = await leer();
+    if (!ahora) throw new ErrorCitaNoExiste();
+    if (ahora.fecha !== anterior.fecha || ahora.hora !== anterior.hora) {
+      throw Object.assign(new Error('Esta cita se acaba de cambiar desde otro sitio. Recarga la lista y vuelve a intentarlo.'), { status: 409, campo: 'hora' });
+    }
+    await comprobarHuecoAdmin(tx, { ...anterior, fecha, hora }, { hoy: ahoraEnSalon(instante).fecha, salvo: id });
+    const turno = await turnoDeHora(tx, fecha, hora);
+    // El recordatorio se vuelve a enviar para la nueva hora.
+    const cambiada = await tx.query(
+      `UPDATE citas SET fecha = $1, hora = $2, turno = $3, recordatorio_en = NULL
+       WHERE id = $4 AND estado = 'confirmada' RETURNING id`,
+      [fecha, hora, turno, id],
+    );
+    if (cambiada.rows.length === 0) throw new ErrorCitaNoExiste();
+    return { anterior, cita: { ...anterior, fecha, hora, turno } };
   });
 }
 

@@ -50,16 +50,32 @@ El administrador define tres tramos (mañana, mediodía y tarde) para cada día 
 la semana, y puede cambiarlos para una fecha concreta desde el calendario. Los
 tramos seguidos forman una jornada continua (p. ej. 9:00–19:00).
 
-Después de cada masaje se reservan **30 minutos de limpieza** de la sala
-(ajuste «Limpieza de la sala» en `/admin/` → Ajustes). Los huecos se encadenan
-desde el inicio de cada tramo libre con paso «duración + limpieza»:
+Las horas se ofrecen en una rejilla (cada 15 minutos por defecto) y cada una se
+comprueba contra la cita anterior y la siguiente con una **matriz de limpieza**:
+los minutos que necesita la sala según qué masaje acaba y cuál empieza.
 
-- Shiatsu de 75 min, día vacío de 9:00 a 19:00 → 9:00, 10:45, 12:30, 14:15,
-  16:00 y 17:45.
-- Con una cita de 90 min a las 9:00, lo siguiente empieza a las 11:00.
-- Con una cita a las 10:30, antes solo cabe un masaje de 60 min a las 9:00.
+| Anterior ↓ / siguiente → | Shiatsu 75 | Camilla 60 | Camilla 90 |
+|---|---|---|---|
+| Shiatsu 75 | 15 | 45 | 45 |
+| Camilla 60 | 30 | 60 | 60 |
+| Camilla 90 | 30 | 30 | 30 |
 
-El último masaje puede terminar justo a la hora de cierre.
+La separación de inicio a inicio es «duración del anterior + limpieza» (p. ej.
+shiatsu → camilla: 75 + 45 = 120 min) y se admite justo en el límite. La matriz,
+el intervalo de la rejilla y la limpieza tras el último masaje del día se
+cambian en `/admin/` → Ajustes → «Tiempos de limpieza y preparación», sin
+redesplegar. La limpieza nunca se guarda: se calcula con las citas de cada
+momento. Cambiar los tiempos no toca las citas ya reservadas; el panel avisa de
+las que quedan demasiado juntas.
+
+- Un solo motor (`src/motor.js`, sin acceso a datos) sirve a la web, al panel,
+  al alta manual y al cambio de hora (`src/servicio.js`).
+- `GET /api/disponibilidad?fecha&servicio&duracion` devuelve las horas de
+  inicio, el fin de cada una y la zona horaria (`Europe/Madrid`).
+- Al reservar o mover una cita se vuelve a validar dentro de una transacción
+  con el día bloqueado; si la hora ya no vale, responde 409.
+- Los tratamientos añadidos desde el panel entran en la matriz con la limpieza
+  por defecto hasta que se les pone la suya.
 
 ## Desarrollo local
 

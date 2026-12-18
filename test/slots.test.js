@@ -4,52 +4,20 @@ import {
   ahoraEnSalon,
   diaSemanaISO,
   esFechaValida,
-  huecosLibres,
   jornadaContinua,
   tramosLibres,
   sumarDias,
 } from '../src/slots.js';
 import {
-  normalizarTelefono, validarAjustes, validarCita, validarLlamada, validarVale, ErrorValidacion,
+  normalizarTelefono, validarCita, validarLimpieza, validarLlamada, validarVale, ErrorValidacion,
 } from '../src/validacion.js';
 import { reglaDeCaducidad } from '../src/vales.js';
 import { PRODUCTOS } from '../src/config.js';
 
-const MANANA = { inicio: '09:00', fin: '13:30' };
-const TARDE = { inicio: '16:30', fin: '19:30' };
-const libre = {
-  ocupadas: [],
-  fecha: '2026-11-24',
-  ahora: { fecha: '2026-11-23', minutos: 540 },
-  antelacionMin: 120,
-};
 const cita = (hora, duracion) => {
   const [h, m] = hora.split(':').map(Number);
   return { inicio: h * 60 + m, fin: h * 60 + m + duracion };
 };
-
-test('con el turno vacío ofrece huecos encadenados según la duración', () => {
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, duracion: 90 }), ['09:00', '10:30', '12:00']);
-  assert.deepEqual(huecosLibres({ ...libre, ...TARDE, duracion: 90 }), ['16:30', '18:00']);
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, duracion: 60 }), ['09:00', '10:00', '11:00', '12:00']);
-  assert.deepEqual(huecosLibres({ ...libre, ...TARDE, duracion: 60 }), ['16:30', '17:30', '18:30']);
-});
-
-test('no ofrece huecos que terminen después del cierre', () => {
-  assert.deepEqual(huecosLibres({ ...libre, inicio: '09:00', fin: '10:00', duracion: 90 }), []);
-});
-
-test('tras una cita de 60 minutos los siguientes huecos empiezan donde acaba', () => {
-  const ocupadas = [cita('09:00', 60)];
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, ocupadas, duracion: 90 }), ['10:00', '11:30']);
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, ocupadas, duracion: 60 }), ['10:00', '11:00', '12:00']);
-});
-
-test('un tramo libre corto solo admite el masaje que cabe', () => {
-  const ocupadas = [cita('10:00', 90)];
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, ocupadas, duracion: 90 }), ['11:30']);
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, ocupadas, duracion: 60 }), ['09:00', '11:30', '12:30']);
-});
 
 test('calcula los tramos libres aunque haya citas solapadas o fuera del turno', () => {
   const ocupadas = [cita('08:30', 60), cita('10:00', 90), cita('10:30', 60), cita('17:00', 60)];
@@ -67,54 +35,6 @@ test('une en una jornada los turnos que van seguidos', () => {
   assert.deepEqual(jornadaContinua(partidos, 'manana'), { inicio: 540, fin: 810 });
   assert.deepEqual(jornadaContinua(partidos, 'tarde'), { inicio: 990, fin: 1140 });
   assert.equal(jornadaContinua(partidos, 'mediodia'), null);
-});
-
-test('con ventana solo ofrece los huecos que empiezan dentro del turno', () => {
-  const jornada = { ...libre, inicio: 540, fin: 1140, duracion: 75 };
-  assert.deepEqual(huecosLibres({ ...jornada, ventana: { inicio: 540, fin: 810 } }), ['09:00', '10:15', '11:30', '12:45']);
-  assert.deepEqual(huecosLibres({ ...jornada, ventana: { inicio: 810, fin: 990 } }), ['14:00', '15:15']);
-  assert.deepEqual(huecosLibres({ ...jornada, ventana: { inicio: 990, fin: 1140 } }), ['16:30', '17:45']);
-});
-
-test('con limpieza de sala los huecos se encadenan dejando 30 minutos entre masajes', () => {
-  const jornada = { ...libre, inicio: 540, fin: 1140, limpieza: 30 };
-  assert.deepEqual(huecosLibres({ ...jornada, duracion: 75 }), ['09:00', '10:45', '12:30', '14:15', '16:00', '17:45']);
-  assert.deepEqual(huecosLibres({ ...jornada, duracion: 60 }), ['09:00', '10:30', '12:00', '13:30', '15:00', '16:30', '18:00']);
-  assert.deepEqual(huecosLibres({ ...jornada, duracion: 90 }), ['09:00', '11:00', '13:00', '15:00', '17:00']);
-  // Sin limpieza (valor por defecto) los masajes van pegados.
-  assert.deepEqual(huecosLibres({ ...libre, inicio: 540, fin: 1140, duracion: 90 }).slice(0, 3), ['09:00', '10:30', '12:00']);
-});
-
-test('tras una cita de 90 minutos a las 9:00 el siguiente hueco es a las 11:00', () => {
-  const ocupadas = [cita('09:00', 90)];
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, ocupadas, duracion: 90, limpieza: 30 }), ['11:00']);
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, ocupadas, duracion: 60, limpieza: 30 }), ['11:00', '12:30']);
-  assert.equal(huecosLibres({ ...libre, inicio: 540, fin: 1140, ocupadas, duracion: 75, limpieza: 30 })[0], '11:00');
-});
-
-test('antes de una cita a las 10:30 solo cabe un masaje de 60 minutos a las 9:00', () => {
-  const ocupadas = [cita('10:30', 60)];
-  const manana = { ...libre, ...MANANA, ocupadas, limpieza: 30 };
-  // 9:00 + 60 de masaje + 30 de limpieza = 10:30 justo; con 75 o 90 se pisaría la cita.
-  assert.deepEqual(huecosLibres({ ...manana, duracion: 60 }), ['09:00', '12:00']);
-  assert.deepEqual(huecosLibres({ ...manana, duracion: 75 }), ['12:00']);
-  assert.deepEqual(huecosLibres({ ...manana, duracion: 90 }), ['12:00']);
-});
-
-test('el último masaje puede terminar justo al cierre: la limpieza final no cuenta', () => {
-  const corta = { ...libre, inicio: '09:00', limpieza: 30, duracion: 90 };
-  assert.deepEqual(huecosLibres({ ...corta, fin: '10:30' }), ['09:00']);
-  assert.deepEqual(huecosLibres({ ...corta, fin: '10:15' }), []);
-  // Dos masajes seguidos sí necesitan la limpieza entre ambos: 90 + 30 + 90 = 3 h 30.
-  assert.deepEqual(huecosLibres({ ...corta, fin: '12:30' }), ['09:00', '11:00']);
-  assert.deepEqual(huecosLibres({ ...corta, fin: '12:15' }), ['09:00']);
-});
-
-test('la limpieza también se respeta al filtrar por la ventana de un turno', () => {
-  const jornada = { ...libre, inicio: 540, fin: 1140, duracion: 75, limpieza: 30 };
-  assert.deepEqual(huecosLibres({ ...jornada, ventana: { inicio: 540, fin: 810 } }), ['09:00', '10:45', '12:30']);
-  assert.deepEqual(huecosLibres({ ...jornada, ventana: { inicio: 810, fin: 990 } }), ['14:15', '16:00']);
-  assert.deepEqual(huecosLibres({ ...jornada, ventana: { inicio: 990, fin: 1140 } }), ['17:45']);
 });
 
 test('calcula el día de la semana ISO', () => {
@@ -136,11 +56,6 @@ test('suma días cruzando de mes', () => {
 test('convierte el instante a la hora de Madrid', () => {
   assert.deepEqual(ahoraEnSalon(new Date('2026-11-23T08:00:00Z')), { fecha: '2026-11-23', minutos: 540 });
   assert.deepEqual(ahoraEnSalon(new Date('2026-07-01T22:30:00Z')), { fecha: '2026-07-02', minutos: 30 });
-});
-
-test('respeta la antelación mínima el mismo día', () => {
-  // Hoy a las 09:00 con dos horas de antelación solo queda el de las 12:00.
-  assert.deepEqual(huecosLibres({ ...libre, ...MANANA, duracion: 90, fecha: '2026-11-23' }), ['12:00']);
 });
 
 test('normaliza teléfonos españoles e internacionales', () => {
@@ -203,14 +118,6 @@ test('el vale se puede pedir con correo o con teléfono, pero no sin ninguno', (
   assert.equal(conCorreo.telefono, null);
 });
 
-test('la limpieza de sala se ajusta entre 0 y 120 minutos', () => {
-  assert.deepEqual(validarAjustes({ limpieza_min: 0 }), { limpieza_min: '0' });
-  assert.deepEqual(validarAjustes({ limpieza_min: '120' }), { limpieza_min: '120' });
-  for (const malo of [-1, 121, 12.5, 'mucho']) {
-    assert.throws(() => validarAjustes({ limpieza_min: malo }), (err) => err instanceof ErrorValidacion && err.campo === 'limpieza_min');
-  }
-});
-
 test('cada vale caduca según su producto', () => {
   assert.equal(reglaDeCaducidad('shiatsu-bono-3'), 'primera_sesion');
   assert.equal(reglaDeCaducidad('shiatsu-bono-5'), 'primera_sesion');
@@ -239,4 +146,25 @@ test('el shiatsu solo admite 75 minutos y la camilla 60 o 90', () => {
   assert.throws(() => validarCita({ ...base, servicio: 'tailandes', duracion: 90 }), ErrorValidacion);
   assert.equal(validarCita({ ...base, servicio: 'camilla', duracion: '60' }).duracion, 60);
   assert.equal(validarCita({ ...base, servicio: 'camilla', duracion: 90 }).duracion, 90);
+});
+
+test('los tiempos de limpieza admiten enteros de 0 a 240 y solo los intervalos previstos', () => {
+  const base = { matriz: { 'shiatsu|75': { 'camilla|60': '45', 'extra-3|40': 0 } }, cierre: 0, defecto: 30, intervalo: '15' };
+  assert.deepEqual(validarLimpieza(base), {
+    matriz: { 'shiatsu|75': { 'camilla|60': 45, 'extra-3|40': 0 } }, cierre: 0, defecto: 30, intervalo: 15,
+  });
+  const campoDe = (cuerpo) => {
+    try { validarLimpieza(cuerpo); } catch (err) { assert.ok(err instanceof ErrorValidacion); return err.campo; }
+    return null;
+  };
+  for (const malo of [-1, 241, 12.5, 'mucho', null, '']) {
+    assert.equal(campoDe({ ...base, matriz: { 'shiatsu|75': { 'camilla|60': malo } } }), 'matriz', `valor ${malo}`);
+  }
+  assert.equal(campoDe({ ...base, matriz: {} }), 'matriz');
+  assert.equal(campoDe({ ...base, matriz: [] }), 'matriz');
+  assert.equal(campoDe({ ...base, matriz: { 'DROP TABLE': { 'camilla|60': 5 } } }), 'matriz');
+  assert.equal(campoDe({ ...base, matriz: { 'shiatsu|75': { '__proto__x': 5 } } }), 'matriz');
+  assert.equal(campoDe({ ...base, intervalo: 7 }), 'intervalo');
+  assert.equal(campoDe({ ...base, cierre: 121 }), 'cierre');
+  assert.equal(campoDe({ ...base, defecto: -5 }), 'defecto');
 });

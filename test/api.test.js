@@ -39,6 +39,18 @@ const huecosDe = async (fecha, turno, servicio = 'camilla', duracion = 90) =>
 const huecosDelDia = async (fecha, servicio = 'camilla', duracion = 90) =>
   (await pedir(`/api/disponibilidad?fecha=${fecha}&servicio=${servicio}&duracion=${duracion}`)).json.data;
 const NOVENTA = { servicio: 'camilla', duracion: 90 };
+/** Horas cada 15 minutos entre dos dadas, las dos incluidas: rejilla('09:00', '09:30') → 09:00, 09:15, 09:30. */
+const rejilla = (desde, hasta, paso = 15) => {
+  const minutos = (hora) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3));
+  const horas = [];
+  for (let t = minutos(desde); t <= minutos(hasta); t += paso) {
+    horas.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+  }
+  return horas;
+};
+const diaCerrado = (fecha) => ({
+  fecha, turno: null, ...NOVENTA, zona: 'Europe/Madrid', abierto: false, motivo: 'cerrado', huecos: [], horas: [],
+});
 const reservar = (cuerpo) => pedir('/api/citas', { metodo: 'POST', cuerpo });
 const citasDe = async (fecha) =>
   (await pedir(`/api/admin/citas?desde=${fecha}&hasta=${fecha}`, { conSesion: true })).json.data.citas;
@@ -74,21 +86,25 @@ test('la contraseña del administrador se guarda hasheada', async () => {
   assert.ok(!rows[0].clave_hash.includes(CLAVE_PRUEBA));
 });
 
-test('con turno muestra solo los huecos de esa franja, con 30 minutos de limpieza entre masajes', async () => {
-  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '11:00', '13:00']);
-  assert.deepEqual((await huecosDe(MARTES, 'mediodia')).huecos, ['15:00']);
-  // El de las 17:00 termina a las 18:30; otro más ya no cabe antes de las 19:00.
-  assert.deepEqual((await huecosDe(MARTES, 'tarde')).huecos, ['17:00']);
+test('con turno muestra solo las horas que empiezan en esa franja, una cada 15 minutos', async () => {
+  // Un masaje puede empezar en la mañana y terminar ya en el mediodía.
+  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, rejilla('09:00', '13:15'));
+  assert.deepEqual((await huecosDe(MARTES, 'mediodia')).huecos, rejilla('13:30', '16:15'));
+  // El de las 17:30 termina a las 19:00, justo al cierre.
+  assert.deepEqual((await huecosDe(MARTES, 'tarde')).huecos, rejilla('16:30', '17:30'));
 });
 
 test('sin turno devuelve todos los huecos del día', async () => {
   const dia = await huecosDelDia(MARTES);
   assert.equal(dia.abierto, true);
   assert.equal(dia.turno, null);
-  assert.deepEqual(dia.huecos, ['09:00', '11:00', '13:00', '15:00', '17:00']);
-  // El último masaje de 60 minutos termina justo al cierre (19:00): la limpieza final no cuenta.
-  assert.deepEqual((await huecosDelDia(MARTES, 'camilla', 60)).huecos,
-    ['09:00', '10:30', '12:00', '13:30', '15:00', '16:30', '18:00']);
+  assert.deepEqual(dia.huecos, rejilla('09:00', '17:30'));
+  // La respuesta dice de qué masaje son las horas, en qué zona horaria y cuándo acaba cada una.
+  assert.deepEqual([dia.servicio, dia.duracion, dia.zona], ['camilla', 90, 'Europe/Madrid']);
+  assert.deepEqual(dia.horas[0], { inicio: '09:00', fin: '10:30' });
+  assert.deepEqual(dia.horas.map((h) => h.inicio), dia.huecos);
+  // El último masaje de 60 minutos termina justo al cierre (19:00): sin limpieza de cierre configurada.
+  assert.deepEqual((await huecosDelDia(MARTES, 'camilla', 60)).huecos, rejilla('09:00', '18:00'));
   assert.equal((await pedir(`/api/disponibilidad?fecha=${MARTES}&servicio=camilla`)).status, 400);
 });
 
@@ -102,17 +118,16 @@ test('de lunes a viernes la jornada es continua de 9:00 a 19:00 en tres turnos',
     ['tarde', '16:30', '19:00', true],
   ]);
   // Un masaje puede empezar en un turno y terminar en el siguiente.
-  assert.deepEqual((await huecosDe('2026-12-17', 'manana', 'camilla', 60)).huecos, ['09:00', '10:30', '12:00']);
-  assert.deepEqual((await huecosDe('2026-12-17', 'mediodia', 'camilla', 60)).huecos, ['13:30', '15:00']);
-  assert.deepEqual((await huecosDe('2026-12-17', 'tarde', 'camilla', 60)).huecos, ['16:30', '18:00']);
+  assert.deepEqual((await huecosDe('2026-12-17', 'manana', 'camilla', 60)).huecos, rejilla('09:00', '13:15'));
+  assert.deepEqual((await huecosDe('2026-12-17', 'mediodia', 'camilla', 60)).huecos, rejilla('13:30', '16:15'));
+  assert.deepEqual((await huecosDe('2026-12-17', 'tarde', 'camilla', 60)).huecos, rejilla('16:30', '18:00'));
 });
 
-test('el Shiatsu Zen dura 75 minutos y encadena sus huecos cada 105 (75 + 30 de limpieza)', async () => {
-  assert.deepEqual((await huecosDelDia('2026-12-16', 'shiatsu', 75)).huecos,
-    ['09:00', '10:45', '12:30', '14:15', '16:00', '17:45']);
-  assert.deepEqual((await huecosDe('2026-12-16', 'manana', 'shiatsu', 75)).huecos, ['09:00', '10:45', '12:30']);
-  assert.deepEqual((await huecosDe('2026-12-16', 'mediodia', 'shiatsu', 75)).huecos, ['14:15', '16:00']);
-  assert.deepEqual((await huecosDe('2026-12-16', 'tarde', 'shiatsu', 75)).huecos, ['17:45']);
+test('el Shiatsu Zen dura 75 minutos: su última hora del día es las 17:45', async () => {
+  assert.deepEqual((await huecosDelDia('2026-12-16', 'shiatsu', 75)).huecos, rejilla('09:00', '17:45'));
+  assert.deepEqual((await huecosDe('2026-12-16', 'manana', 'shiatsu', 75)).huecos, rejilla('09:00', '13:15'));
+  assert.deepEqual((await huecosDe('2026-12-16', 'mediodia', 'shiatsu', 75)).huecos, rejilla('13:30', '16:15'));
+  assert.deepEqual((await huecosDe('2026-12-16', 'tarde', 'shiatsu', 75)).huecos, rejilla('16:30', '17:45'));
   assert.equal((await pedir('/api/disponibilidad?fecha=2026-12-16&turno=manana&servicio=shiatsu&duracion=90')).status, 400);
   const info = (await pedir('/api/info')).json.data;
   assert.deepEqual(info.servicios[0], { id: 'shiatsu', nombre: 'Shiatsu Zen', duraciones: [75] });
@@ -120,17 +135,19 @@ test('el Shiatsu Zen dura 75 minutos y encadena sus huecos cada 105 (75 + 30 de 
 });
 
 test('sábado por la tarde y domingo están cerrados', async () => {
-  assert.deepEqual((await huecosDe('2026-11-28', 'manana')).huecos, ['09:00', '11:00']);
-  assert.deepEqual((await huecosDelDia('2026-11-28')).huecos, ['09:00', '11:00']);
-  assert.deepEqual(await huecosDelDia('2026-11-29'), { fecha: '2026-11-29', turno: null, abierto: false, motivo: 'cerrado', huecos: [] });
+  // El sábado se cierra a las 13:30: el último de 90 minutos empieza a las 12:00.
+  assert.deepEqual((await huecosDe('2026-11-28', 'manana')).huecos, rejilla('09:00', '12:00'));
+  assert.deepEqual((await huecosDelDia('2026-11-28')).huecos, rejilla('09:00', '12:00'));
+  assert.deepEqual(await huecosDelDia('2026-11-29'), diaCerrado('2026-11-29'));
   assert.equal((await huecosDe('2026-11-28', 'mediodia')).abierto, false);
   assert.equal((await huecosDe('2026-11-28', 'tarde')).abierto, false);
   assert.equal((await huecosDe('2026-11-29', 'manana')).abierto, false);
 });
 
 test('respeta la antelación mínima el mismo día y rechaza fechas pasadas o lejanas', async () => {
-  assert.deepEqual((await huecosDe('2026-11-23', 'manana')).huecos, ['11:00', '13:00']);
-  assert.deepEqual((await huecosDelDia('2026-11-23')).huecos, ['11:00', '13:00', '15:00', '17:00']);
+  // Son las 9:00 y hacen falta dos horas de antelación: hoy, desde las 11:00.
+  assert.deepEqual((await huecosDe('2026-11-23', 'manana')).huecos, rejilla('11:00', '13:15'));
+  assert.deepEqual((await huecosDelDia('2026-11-23')).huecos, rejilla('11:00', '17:30'));
   assert.equal((await huecosDe('2026-11-20', 'manana')).motivo, 'fuera_de_rango');
   assert.equal((await huecosDe('2027-06-01', 'manana')).motivo, 'fuera_de_rango');
 });
@@ -158,19 +175,25 @@ test('reserva una cita sin franja: simula el WhatsApp y, si hay correo, lo enví
   assert.deepEqual(correosEnviados[0].cuerpo.to, ['ana@ejemplo.test']);
   assert.ok(correosEnviados[0].cuerpo.html.includes('Ana &lt;b&gt;López&lt;/b&gt;'));
   assert.ok(correosEnviados[0].cuerpo.text.includes('Masaje en camilla · martes, 24 de noviembre a las 11:00 (90 min)'));
-  // La cita ocupa de 11:00 a 12:30 y la sala se limpia hasta las 13:00.
-  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '13:00']);
-  assert.deepEqual((await huecosDelDia(MARTES)).huecos, ['09:00', '13:00', '15:00', '17:00']);
+  // La cita ocupa de 11:00 a 12:30 y la sala se limpia hasta las 13:00. Antes solo cabe
+  // otra camilla a las 9:00 (entre dos camillas hacen falta 120 minutos de inicio a inicio).
+  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '13:00', '13:15']);
+  assert.deepEqual((await huecosDelDia(MARTES)).huecos, ['09:00', ...rejilla('13:00', '17:30')]);
 });
 
 test('no permite reservar dos veces el mismo hueco, un hueco inexistente ni pisar la limpieza', async () => {
   const cuerpo = { ...NOVENTA, fecha: MARTES, hora: '11:00', nombre: 'Luis', telefono: '600000001' };
-  assert.equal((await reservar(cuerpo)).status, 409);
+  const ocupada = await reservar(cuerpo);
+  assert.equal(ocupada.status, 409);
+  assert.equal(ocupada.json.error, 'Lo sentimos, esta hora acaba de dejar de estar disponible. Por favor, selecciona otra hora.');
+  assert.equal(ocupada.json.campo, 'hora');
   assert.equal((await reservar({ ...cuerpo, hora: '11:30' })).status, 409);
   // A las 12:30 acaba la cita anterior, pero la sala se está limpiando.
   assert.equal((await reservar({ ...cuerpo, hora: '12:30' })).status, 409);
-  // A las 9:30 el masaje acabaría a las 11:00, sin tiempo de limpieza antes de la cita siguiente.
+  // A las 9:30 el masaje acabaría a las 11:00, sin tiempo de limpieza antes de la cita siguiente;
+  // a las 9:15 tampoco: acabaría a las 10:45 y la sala necesita 30 minutos.
   assert.equal((await reservar({ ...cuerpo, hora: '09:30' })).status, 409);
+  assert.equal((await reservar({ ...cuerpo, hora: '09:15' })).status, 409);
   // Fuera del horario.
   assert.equal((await reservar({ ...cuerpo, hora: '20:00' })).status, 409);
 });
@@ -181,19 +204,20 @@ test('dos reservas simultáneas del mismo hueco: solo entra una', async () => {
   assert.deepEqual([a.status, b.status].sort(), [201, 409]);
 });
 
-test('un masaje en camilla de 60 minutos recoloca los huecos siguientes', async () => {
+test('tras una camilla de 60 minutos a las 9:00, el shiatsu empieza a las 10:30 y la camilla a las 11:00', async () => {
   const MIERCOLES = '2026-12-02';
-  assert.deepEqual((await huecosDe(MIERCOLES, 'manana', 'camilla', 60)).huecos, ['09:00', '10:30', '12:00']);
+  assert.deepEqual((await huecosDe(MIERCOLES, 'manana', 'camilla', 60)).huecos, rejilla('09:00', '13:15'));
   const r = await reservar({ fecha: MIERCOLES, servicio: 'camilla', duracion: 60, hora: '09:00', nombre: 'Marta', telefono: '600000003' });
   assert.equal(r.status, 201);
   // Solo con teléfono: el único aviso es el WhatsApp simulado.
   assert.deepEqual(r.json.data.avisos, [{ canal: 'whatsapp', estado: 'simulado' }]);
-  assert.deepEqual((await huecosDe(MIERCOLES, 'manana', 'shiatsu', 75)).huecos, ['10:30', '12:15']);
-  assert.deepEqual((await huecosDe(MIERCOLES, 'manana', 'camilla', 60)).huecos, ['10:30', '12:00']);
-  // Las 09:30 pisa la cita de las 09:00 y las 10:00 pisa su limpieza: no son inicios válidos.
+  assert.deepEqual((await huecosDe(MIERCOLES, 'manana', 'shiatsu', 75)).huecos, rejilla('10:30', '13:15'));
+  assert.deepEqual((await huecosDe(MIERCOLES, 'manana', 'camilla', 60)).huecos, rejilla('11:00', '13:15'));
+  // Las 09:30 pisa la cita de las 09:00; las 10:00 y las 10:45 pisan su limpieza (60 min entre camillas).
   const pisa = { ...NOVENTA, fecha: MIERCOLES, nombre: 'Pisa', telefono: '600000004' };
   assert.equal((await reservar({ ...pisa, hora: '09:30' })).status, 409);
   assert.equal((await reservar({ ...pisa, hora: '10:00' })).status, 409);
+  assert.equal((await reservar({ ...pisa, hora: '10:45' })).status, 409);
 });
 
 test('una cita de 90 minutos a las 9:00 deja el siguiente hueco a las 11:00', async () => {
@@ -204,18 +228,34 @@ test('una cita de 90 minutos a las 9:00 deja el siguiente hueco a las 11:00', as
   assert.equal((await huecosDelDia(DIA, 'shiatsu', 75)).huecos[0], '11:00');
 });
 
-test('antes de una cita a las 10:30 solo cabe un masaje de 60 minutos a las 9:00', async () => {
+test('antes de un shiatsu a las 10:30 solo cabe otro shiatsu a las 9:00', async () => {
   const DIA = '2026-12-08';
-  const r = await reservar({ fecha: DIA, servicio: 'camilla', duracion: 60, hora: '10:30', nombre: 'Media mañana', telefono: '600000010' });
+  const r = await reservar({ fecha: DIA, servicio: 'shiatsu', duracion: 75, hora: '10:30', nombre: 'Media mañana', telefono: '600000010' });
   assert.equal(r.status, 201);
+  // Shiatsu → shiatsu: 90 minutos de inicio a inicio; 9:00 + 90 = 10:30 justo.
+  assert.equal((await huecosDelDia(DIA, 'shiatsu', 75)).huecos[0], '09:00');
+  assert.equal((await huecosDelDia(DIA, 'shiatsu', 75)).huecos[1], '12:00');
+  // Una camilla de 60 necesitaría 90 minutos antes del shiatsu, y solo hay 90 desde las 9:00: cabe.
   assert.equal((await huecosDelDia(DIA, 'camilla', 60)).huecos[0], '09:00');
-  // Con 75 o 90 minutos no quedaría tiempo para limpiar antes de las 10:30.
-  assert.equal((await huecosDelDia(DIA, 'shiatsu', 75)).huecos[0], '12:00');
-  assert.equal((await huecosDelDia(DIA)).huecos[0], '12:00');
+  // La de 90 necesita 120: ya no cabe antes; después, desde las 12:30 (10:30 + 75 + 45).
+  assert.equal((await huecosDelDia(DIA)).huecos[0], '12:30');
   const antes = { fecha: DIA, hora: '09:00', nombre: 'Madrugadora', telefono: '600000011' };
-  assert.equal((await reservar({ ...antes, servicio: 'shiatsu', duracion: 75 })).status, 409);
   assert.equal((await reservar({ ...antes, ...NOVENTA })).status, 409);
-  assert.equal((await reservar({ ...antes, servicio: 'camilla', duracion: 60 })).status, 201);
+  assert.equal((await reservar({ ...antes, servicio: 'shiatsu', duracion: 75, hora: '09:15' })).status, 409);
+  assert.equal((await reservar({ ...antes, servicio: 'shiatsu', duracion: 75 })).status, 201);
+});
+
+test('dos reservas simultáneas a horas distintas pero incompatibles: solo entra una', async () => {
+  // El shiatsu de las 9:00 acaba a las 10:15 y la camilla empieza a las 10:30: no se pisan,
+  // pero entre un shiatsu y una camilla hacen falta 45 minutos de limpieza.
+  const DIA = '2027-01-08';
+  const comun = { fecha: DIA, nombre: 'Juntas' };
+  const [a, b] = await Promise.all([
+    reservar({ ...comun, servicio: 'shiatsu', duracion: 75, hora: '09:00', telefono: '600000030' }),
+    reservar({ ...comun, servicio: 'camilla', duracion: 60, hora: '10:30', telefono: '600000031' }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [201, 409]);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM citas WHERE fecha = $1 AND estado = 'confirmada'", [DIA])).rows[0].n, 1);
 });
 
 test('dos reservas simultáneas de distinta duración que se solapan: solo entra una', async () => {
@@ -284,7 +324,8 @@ test('el administrador ve las citas con su comentario y puede cancelar una, libe
   assert.equal(carrera.comentario, '');
   const cancelar = await pedir(`/api/admin/citas/${ana.id}/cancelar`, { metodo: 'POST', conSesion: true });
   assert.equal(cancelar.status, 200);
-  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, ['09:00', '11:00', '13:00']);
+  assert.deepEqual(cancelar.json.data.avisos, []);
+  assert.deepEqual((await huecosDe(MARTES, 'manana')).huecos, rejilla('09:00', '13:15'));
 });
 
 test('el recordatorio avisa una sola vez a las citas confirmadas de las próximas 24 horas', async () => {
@@ -351,7 +392,7 @@ test('el recordatorio pasa la cita y los ajustes a notificador.enviarRecordatori
   assert.equal(recibidas.length, 1);
 });
 
-test('el administrador crea una cita a cualquier hora, sin contacto, y no puede pisar otra', async () => {
+test('el administrador crea una cita a cualquier hora, sin contacto, y no puede pisar otra ni su limpieza', async () => {
   const DIA = '2026-12-21';
   const base = { fecha: DIA, servicio: 'camilla', duracion: 60, nombre: 'Cliente de mostrador' };
   assert.equal((await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '20:00' } })).status, 401);
@@ -380,12 +421,19 @@ test('el administrador crea una cita a cualquier hora, sin contacto, y no puede 
   const pisada = await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '10:30' }, conSesion: true });
   assert.equal(pisada.status, 409);
   assert.match(pisada.json.error, /de 10:00 a 11:00/);
-  assert.equal((await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '11:00' }, conSesion: true })).status, 201);
+  // Pegada a la anterior tampoco: entre dos camillas hacen falta 120 minutos de inicio a inicio.
+  const pegada = await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '11:00' }, conSesion: true });
+  assert.equal(pegada.status, 409);
+  assert.match(pegada.json.error, /cita de las 10:00 \(Masaje en camilla · 60 min\).*antes de las 12:00/);
+  const sinMargen = await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '13:45' }, conSesion: true });
+  assert.equal(sinMargen.status, 409);
+  assert.match(sinMargen.json.error, /antes de las 14:00/);
+  // Justo en el mínimo sí.
+  assert.equal((await pedir('/api/admin/citas', { metodo: 'POST', cuerpo: { ...base, hora: '14:00' }, conSesion: true })).status, 201);
 
-  // La web deja de ofrecer los huecos que ocupan (10:00–13:00 más la limpieza). A las 9:00
-  // tampoco: el masaje acabaría a las 10:00, sin tiempo para preparar la sala.
+  // La web solo ofrece lo que cabe entre la cita de las 14:00 y la de las 20:00.
   assert.deepEqual((await huecosDe(DIA, 'manana', 'camilla', 60)).huecos, []);
-  assert.deepEqual((await huecosDelDia(DIA, 'camilla', 60)).huecos, ['13:30', '15:00', '16:30', '18:00']);
+  assert.deepEqual((await huecosDelDia(DIA, 'camilla', 60)).huecos, rejilla('16:00', '18:00'));
 
   const invalidas = [
     { ...base, hora: '25:00' }, { ...base, hora: '23:30' }, { ...base, hora: '09:00', nombre: '' },
@@ -398,8 +446,8 @@ test('el administrador crea una cita a cualquier hora, sin contacto, y no puede 
 
   const lista = await pedir(`/api/admin/citas?desde=${DIA}&hasta=${DIA}`, { conSesion: true });
   assert.deepEqual(lista.json.data.citas.map((c) => [c.hora, c.turno]),
-    [['10:00', 'manana'], ['11:00', 'manana'], ['12:00', 'manana'], ['20:00', 'tarde']]);
-  assert.deepEqual(lista.json.data.citas.map((c) => c.comentario), ['', '', 'Paga en mano', '']);
+    [['10:00', 'manana'], ['12:00', 'manana'], ['14:00', 'mediodia'], ['20:00', 'tarde']]);
+  assert.deepEqual(lista.json.data.citas.map((c) => c.comentario), ['', 'Paga en mano', '', '']);
 });
 
 test('el historial cuenta las citas pasadas y las lista de la más reciente a la más antigua', async () => {
@@ -437,11 +485,11 @@ test('el administrador cambia el horario y los huecos se recalculan', async () =
   const horario = json.data.horario.map((h) =>
     h.dia_semana === 3 && h.turno === 'tarde' ? { ...h, fin: '20:30' } : h);
   assert.equal(horario.length, 21);
-  assert.deepEqual((await huecosDe('2026-11-25', 'tarde')).huecos, ['17:00']);
+  assert.deepEqual((await huecosDe('2026-11-25', 'tarde')).huecos, rejilla('16:30', '17:30'));
   const r = await pedir('/api/admin/horario', { metodo: 'PUT', cuerpo: { horario }, conSesion: true });
   assert.equal(r.status, 200);
-  // Hasta las 20:30 cabe otro masaje de 90 minutos tras la limpieza del de las 17:00.
-  assert.deepEqual((await huecosDe('2026-11-25', 'tarde')).huecos, ['17:00', '19:00']);
+  // Cerrando a las 20:30, el último masaje de 90 minutos empieza a las 19:00.
+  assert.deepEqual((await huecosDe('2026-11-25', 'tarde')).huecos, rejilla('16:30', '19:00'));
   const malo = horario.map((h) => (h.dia_semana === 1 ? { ...h, inicio: '14:00', fin: '09:00' } : h));
   assert.equal((await pedir('/api/admin/horario', { metodo: 'PUT', cuerpo: { horario: malo }, conSesion: true })).status, 400);
 });
@@ -464,12 +512,12 @@ test('cerrar solo el mediodía parte la jornada en dos', async () => {
   });
   assert.equal(crear.status, 201);
   assert.equal((await huecosDe(VIERNES, 'mediodia')).abierto, false);
-  // El último de la mañana empieza a las 12:00: a las 13:30 ya está cerrado.
-  assert.deepEqual((await huecosDe(VIERNES, 'manana', 'camilla', 60)).huecos, ['09:00', '10:30', '12:00']);
-  assert.deepEqual((await huecosDe(VIERNES, 'tarde', 'camilla', 60)).huecos, ['16:30', '18:00']);
-  assert.deepEqual((await huecosDelDia(VIERNES, 'camilla', 60)).huecos, ['09:00', '10:30', '12:00', '16:30', '18:00']);
-  // El de 90 de las 11:00 termina a las 12:30; el de las 13:00 ya no cabe.
-  assert.deepEqual((await huecosDelDia(VIERNES)).huecos, ['09:00', '11:00', '16:30']);
+  // El último de la mañana empieza a las 12:30: tiene que acabar antes del descanso (13:30).
+  assert.deepEqual((await huecosDe(VIERNES, 'manana', 'camilla', 60)).huecos, rejilla('09:00', '12:30'));
+  assert.deepEqual((await huecosDe(VIERNES, 'tarde', 'camilla', 60)).huecos, rejilla('16:30', '18:00'));
+  assert.deepEqual((await huecosDelDia(VIERNES, 'camilla', 60)).huecos, [...rejilla('09:00', '12:30'), ...rejilla('16:30', '18:00')]);
+  // El de 90 minutos, hasta las 12:00 por la mañana y hasta las 17:30 por la tarde.
+  assert.deepEqual((await huecosDelDia(VIERNES)).huecos, [...rejilla('09:00', '12:00'), ...rejilla('16:30', '17:30')]);
 });
 
 test('los ajustes se validan y se reflejan en la web', async () => {
@@ -480,28 +528,13 @@ test('los ajustes se validan y se reflejan en la web', async () => {
   assert.equal((await pedir('/api/info')).json.data.nombre, 'Kokoro Shiatsu');
 });
 
-test('la limpieza de sala se cambia en los ajustes (0–120) y recoloca los huecos', async () => {
-  const LUNES = '2027-01-11';
-  const ajustar = (limpieza_min) => pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { limpieza_min }, conSesion: true });
-  assert.equal((await pedir('/api/admin/ajustes', { conSesion: true })).json.data.ajustes.limpieza_min, 30);
-  for (const malo of [-1, 121, 'mucho']) {
-    const r = await ajustar(malo);
-    assert.equal(r.status, 400);
-    assert.equal(r.json.campo, 'limpieza_min');
-  }
-  const sinLimpieza = await ajustar(0);
-  assert.equal(sinLimpieza.status, 200);
-  assert.equal(sinLimpieza.json.data.ajustes.limpieza_min, 0);
-  assert.deepEqual((await huecosDelDia(LUNES, 'camilla', 60)).huecos,
-    ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00']);
-  assert.equal((await ajustar(15)).status, 200);
-  assert.deepEqual((await huecosDelDia(LUNES, 'camilla', 60)).huecos,
-    ['09:00', '10:15', '11:30', '12:45', '14:00', '15:15', '16:30', '17:45']);
-  assert.equal((await ajustar(120)).status, 200);
-  assert.deepEqual((await huecosDelDia(LUNES, 'camilla', 60)).huecos, ['09:00', '12:00', '15:00', '18:00']);
-  assert.equal((await ajustar(30)).status, 200);
-  assert.deepEqual((await huecosDelDia(LUNES, 'camilla', 60)).huecos,
-    ['09:00', '10:30', '12:00', '13:30', '15:00', '16:30', '18:00']);
+test('la limpieza ya no es un ajuste suelto: se configura en su propia sección', async () => {
+  const { ajustes } = (await pedir('/api/admin/ajustes', { conSesion: true })).json.data;
+  assert.equal(ajustes.limpieza_min, undefined);
+  // Un valor antiguo enviado con los ajustes se ignora sin romper el guardado.
+  const r = await pedir('/api/admin/ajustes', { metodo: 'PUT', cuerpo: { limpieza_min: 5, max_dias: 120 }, conSesion: true });
+  assert.equal(r.status, 200);
+  assert.equal((await pedir('/api/admin/limpieza', { conSesion: true })).json.data.defecto, 30);
 });
 
 test('«que me llamen»: se apunta la petición y el panel la marca como atendida', async () => {
@@ -586,8 +619,8 @@ test('un día con horario propio sustituye al semanal: abrir un domingo y cerrar
 
   // Abrir un domingo de 10:00 a 14:00.
   assert.equal((await poner(DOMINGO, [manana])).status, 200);
-  assert.deepEqual((await huecosDelDia(DOMINGO, 'camilla', 60)).huecos, ['10:00', '11:30', '13:00']);
-  assert.deepEqual((await huecosDe(DOMINGO, 'manana', 'camilla', 60)).huecos, ['10:00', '11:30', '13:00']);
+  assert.deepEqual((await huecosDelDia(DOMINGO, 'camilla', 60)).huecos, rejilla('10:00', '13:00'));
+  assert.deepEqual((await huecosDe(DOMINGO, 'manana', 'camilla', 60)).huecos, rejilla('10:00', '13:00'));
   assert.equal((await huecosDe(DOMINGO, 'tarde', 'camilla', 60)).abierto, false);
   assert.equal((await reservar({ ...dominguera, hora: '09:00' })).status, 409);
   assert.equal((await reservar({ ...dominguera, hora: '10:00' })).status, 201);
@@ -604,21 +637,20 @@ test('un día con horario propio sustituye al semanal: abrir un domingo y cerrar
     { turno: 'tarde', inicio: '16:30', fin: '19:00', activo: false },
   ];
   assert.equal((await poner(MARTES_CERRADO, cerrado)).status, 200);
-  assert.deepEqual(await huecosDelDia(MARTES_CERRADO),
-    { fecha: MARTES_CERRADO, turno: null, abierto: false, motivo: 'cerrado', huecos: [] });
+  assert.deepEqual(await huecosDelDia(MARTES_CERRADO), diaCerrado(MARTES_CERRADO));
   assert.equal((await reservar({ ...NOVENTA, fecha: MARTES_CERRADO, hora: '09:00', nombre: 'Tarde', telefono: '600000015' })).status, 409);
   assert.equal((await diaDelPanel(MARTES_CERRADO)).propio, true);
   assert.deepEqual(await especiales(), { [DOMINGO]: true, [MARTES_CERRADO]: false });
 
   // Guardar de nuevo sustituye el horario propio anterior, no lo acumula.
   assert.equal((await poner(MARTES_CERRADO, [{ ...manana, turno: 'tarde', inicio: '16:00', fin: '19:00' }])).status, 200);
-  assert.deepEqual((await huecosDelDia(MARTES_CERRADO)).huecos, ['16:00']);
+  assert.deepEqual((await huecosDelDia(MARTES_CERRADO)).huecos, rejilla('16:00', '17:30'));
   assert.equal((await diaDelPanel(MARTES_CERRADO)).tramos.length, 1);
 
   // Quitarlo devuelve el día al horario semanal.
   assert.equal((await pedir(`/api/admin/calendario/${MARTES_CERRADO}`, { metodo: 'DELETE' })).status, 401);
   assert.equal((await pedir(`/api/admin/calendario/${MARTES_CERRADO}`, { metodo: 'DELETE', conSesion: true })).status, 200);
-  assert.deepEqual((await huecosDelDia(MARTES_CERRADO)).huecos, ['09:00', '11:00', '13:00', '15:00', '17:00']);
+  assert.deepEqual((await huecosDelDia(MARTES_CERRADO)).huecos, rejilla('09:00', '17:30'));
   const devuelto = await diaDelPanel(MARTES_CERRADO);
   assert.deepEqual([devuelto.propio, devuelto.tramos.length], [false, 3]);
   assert.deepEqual(await especiales(), { [DOMINGO]: true });

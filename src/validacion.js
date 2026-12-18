@@ -1,5 +1,5 @@
 // Validación de entradas en el borde del sistema.
-import { CANALES, LIMITES, TURNOS } from './config.js';
+import { CANALES, INTERVALOS_VALIDOS, LIMITES, TURNOS } from './config.js';
 import { buscarProducto, buscarServicio, productos } from './tratamientos.js';
 import { aMinutos, esFechaValida, esHoraValida } from './slots.js';
 import { enlaceIncrustable } from './medios.js';
@@ -402,7 +402,6 @@ const REGLAS_AJUSTES = {
   email_contacto: { tipo: 'correo', min: 0, max: 120 },
   antelacion_horas: { tipo: 'entero', min: 0, max: 72 },
   max_dias: { tipo: 'entero', min: 1, max: 365 },
-  limpieza_min: { tipo: 'entero', min: 0, max: 120 },
 };
 
 export function validarAjustes(cuerpo) {
@@ -436,6 +435,59 @@ export function validarAjustes(cuerpo) {
     }
   }
   return salida;
+}
+
+const LIMPIEZA = Object.freeze({ MAX_TIPOS: 30, MAX_MINUTOS: 240, MAX_CIERRE: 120, MAX_DEFECTO: 120 });
+const RE_TIPO_MASAJE = /^[a-z0-9-]{1,30}\|\d{1,3}$/;
+
+function minutosDe(valor, maximo, mensaje, campo) {
+  const n = typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : valor;
+  if (!Number.isInteger(n) || n < 0 || n > maximo) throw new ErrorValidacion(mensaje, campo);
+  return n;
+}
+
+/**
+ * Tiempos de limpieza y preparación del panel: la matriz por pareja de
+ * masajes, la limpieza de cierre, la de por defecto y el intervalo entre horas.
+ * @returns {import('./motor.js').Reglas}
+ */
+export function validarLimpieza(cuerpo) {
+  const filas = cuerpo?.matriz;
+  const esObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (!esObjeto(filas) || Object.keys(filas).length === 0 || Object.keys(filas).length > LIMPIEZA.MAX_TIPOS) {
+    throw new ErrorValidacion('La tabla de tiempos de limpieza no es válida.', 'matriz');
+  }
+  const mensaje = `Cada tiempo de limpieza debe ser un número entero de minutos entre 0 y ${LIMPIEZA.MAX_MINUTOS}.`;
+  const matriz = {};
+  for (const [anterior, celdas] of Object.entries(filas)) {
+    if (!RE_TIPO_MASAJE.test(anterior) || !esObjeto(celdas) || Object.keys(celdas).length > LIMPIEZA.MAX_TIPOS) {
+      throw new ErrorValidacion('La tabla de tiempos de limpieza no es válida.', 'matriz');
+    }
+    matriz[anterior] = {};
+    for (const [siguiente, minutos] of Object.entries(celdas)) {
+      if (!RE_TIPO_MASAJE.test(siguiente)) throw new ErrorValidacion('La tabla de tiempos de limpieza no es válida.', 'matriz');
+      matriz[anterior][siguiente] = minutosDe(minutos, LIMPIEZA.MAX_MINUTOS, mensaje, 'matriz');
+    }
+  }
+  const intervalo = Number(cuerpo?.intervalo);
+  if (!INTERVALOS_VALIDOS.includes(intervalo)) {
+    throw new ErrorValidacion(`El intervalo entre horas debe ser de ${INTERVALOS_VALIDOS.join(', ')} minutos.`, 'intervalo');
+  }
+  return {
+    matriz,
+    intervalo,
+    cierre: minutosDe(cuerpo?.cierre, LIMPIEZA.MAX_CIERRE, `La limpieza de cierre debe estar entre 0 y ${LIMPIEZA.MAX_CIERRE} minutos.`, 'cierre'),
+    defecto: minutosDe(cuerpo?.defecto, LIMPIEZA.MAX_DEFECTO, `La limpieza por defecto debe estar entre 0 y ${LIMPIEZA.MAX_DEFECTO} minutos.`, 'defecto'),
+  };
+}
+
+/** Nuevo día y hora de una cita que se cambia desde el panel. */
+export function validarCambioDeCita(cuerpo) {
+  const fecha = texto(cuerpo?.fecha);
+  if (!esFechaValida(fecha)) throw new ErrorValidacion('La fecha no es válida.', 'fecha');
+  const hora = texto(cuerpo?.hora);
+  if (!esHoraValida(hora)) throw new ErrorValidacion('La hora no es válida.', 'hora');
+  return { fecha, hora };
 }
 
 export function validarCambioClave(cuerpo) {

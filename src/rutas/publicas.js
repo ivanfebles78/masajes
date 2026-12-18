@@ -1,7 +1,7 @@
 // API pública: información del salón, disponibilidad por turno y reserva.
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { AJUSTES_POR_DEFECTO, TURNOS } from '../config.js';
+import { AJUSTES_POR_DEFECTO, TURNOS, ZONA_HORARIA } from '../config.js';
 import { servicios } from '../tratamientos.js';
 import { leerProductos } from '../catalogo.js';
 import { validarCita, validarConsulta, validarLlamada } from '../validacion.js';
@@ -67,9 +67,10 @@ export function rutasPublicas({ db, notificador, ahora, limitar, pagos, agenda }
 
   router.get('/disponibilidad', limiteConsultas, async (req, res) => {
     const consulta = validarConsulta(req.query);
-    const { fecha, turno } = consulta;
+    const { fecha, turno, servicio, duracion } = consulta;
     const resultado = await disponibilidad(db, consulta, ahora());
-    res.json({ ok: true, data: { fecha, turno, ...resultado } });
+    // `horas` lleva el inicio y el fin de cada hora libre; `huecos`, solo los inicios.
+    res.json({ ok: true, data: { fecha, turno, servicio, duracion, zona: ZONA_HORARIA, ...resultado } });
   });
 
   router.post('/llamadas', limiteLlamadas, async (req, res) => {

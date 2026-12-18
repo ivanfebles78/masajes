@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { rutasEditor } from './editor.js';
 import { rutasValesAdmin } from './vales.js';
 import { guardarCalendarioId, validarCalendarioId } from '../agenda.js';
+import { INTERVALOS_VALIDOS } from '../config.js';
 import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import { COSTE_BCRYPT } from '../db.js';
@@ -12,11 +13,15 @@ import {
   validarAjustes,
   validarBloqueo,
   validarCambioClave,
+  validarCambioDeCita,
+  validarLimpieza,
   validarCitaAdmin,
   validarHorario,
   validarHorarioDia,
 } from '../validacion.js';
-import { crearCitaAdmin, leerAjustes, leerHorario, registrarAvisos, resumenDeCitas } from '../servicio.js';
+import { crearCitaAdmin, leerAjustes, leerHorario, moverCita, registrarAvisos, resumenDeCitas } from '../servicio.js';
+import { agendaDeCitas, citasIncompatibles } from '../agenda-panel.js';
+import { guardarReglas, leerReglas, matrizCompleta, reglasPorDefecto, tiposDeMasaje } from '../limpieza.js';
 import { ahoraEnSalon, esFechaValida, sumarDias } from '../slots.js';
 import {
   guardarHorarioDeFecha,
@@ -105,6 +110,10 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos,
 
   router.use(exigirAdmin);
 
+  const hoyEnSalon = () => ahoraEnSalon(ahora()).fecha;
+  /** Citas de un día que quedan más juntas de lo que piden las reglas (solo de hoy en adelante). */
+  const avisosDelDia = (fecha) => (fecha >= hoyEnSalon() ? citasIncompatibles(db, { desde: fecha, soloFecha: fecha }) : []);
+
   router.get('/sesion', (req, res) => {
     res.json({ ok: true, data: { usuario: req.admin.usuario } });
   });
@@ -130,7 +139,8 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos,
     );
     // El historial se lee de la más reciente a la más antigua.
     const citas = req.query.orden === 'desc' ? rows.toReversed() : rows;
-    res.json({ ok: true, data: { desde, hasta, hoy, citas } });
+    // Limpiezas, ratos libres y avisos de cada día: se calculan, no se guardan.
+    res.json({ ok: true, data: { desde, hasta, hoy, citas, agenda: await agendaDeCitas(db, rows, hoy) } });
   });
 
   router.get('/citas/resumen', async (_req, res) => {
@@ -139,7 +149,7 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos,
 
   router.post('/citas', async (req, res) => {
     const datos = validarCitaAdmin(req.body);
-    const cita = await crearCitaAdmin(db, datos);
+    const cita = await crearCitaAdmin(db, datos, ahora());
     let avisos = [];
     // De una cita ya pasada (anotada para el historial) no se avisa al cliente.
     const esFutura = cita.fecha >= ahoraEnSalon(ahora()).fecha;
@@ -160,14 +170,63 @@ export function rutasAdmin({ db, ahora, limitar, notificador, urlPublica, pagos,
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) throw new ErrorValidacion('Cita no válida.');
     const { rows } = await db.query(
-      "UPDATE citas SET estado = 'cancelada' WHERE id = $1 AND estado = 'confirmada' RETURNING id, google_evento_id",
+      `UPDATE citas SET estado = 'cancelada' WHERE id = $1 AND estado = 'confirmada'
+       RETURNING id, google_evento_id, to_char(fecha, 'YYYY-MM-DD') AS fecha`,
       [id],
     );
     if (rows.length === 0) return res.status(404).json({ ok: false, error: 'La cita no existe o ya estaba cancelada.' });
     if (await agenda.quitar(db, rows[0].google_evento_id)) {
       await db.query('UPDATE citas SET google_evento_id = NULL WHERE id = $1', [id]);
     }
-    res.json({ ok: true });
+    // Al quitar una cita, las dos que la rodeaban pasan a ser vecinas.
+    res.json({ ok: true, data: { avisos: await avisosDelDia(rows[0].fecha) } });
+  });
+
+  // Cambiar una cita de día o de hora (conserva su masaje y su duración).
+  router.put('/citas/:id', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new ErrorValidacion('Cita no válida.');
+    const { anterior, cita } = await moverCita(db, id, validarCambioDeCita(req.body), ahora());
+    // En Google Calendar se borra el evento antiguo y se anota el nuevo (ninguno de los dos lanza).
+    if (await agenda.quitar(db, anterior.google_evento_id)) {
+      await db.query('UPDATE citas SET google_evento_id = NULL WHERE id = $1', [id]);
+    }
+    if (cita.fecha >= hoyEnSalon()) await agenda.anotar(db, cita);
+    const fechas = [...new Set([anterior.fecha, cita.fecha])];
+    const avisos = (await Promise.all(fechas.map(avisosDelDia))).flat();
+    res.json({ ok: true, data: { fecha: cita.fecha, hora: cita.hora, avisos } });
+  });
+
+  // Tiempos de limpieza y preparación entre masajes.
+  async function estadoDeLimpieza() {
+    const reglas = await leerReglas(db);
+    const tipos = tiposDeMasaje();
+    const base = reglasPorDefecto();
+    return {
+      tipos,
+      matriz: matrizCompleta(reglas, tipos),
+      cierre: reglas.cierre,
+      defecto: reglas.defecto,
+      intervalo: reglas.intervalo,
+      intervalos: INTERVALOS_VALIDOS,
+      predeterminados: { ...base, matriz: matrizCompleta(base, tipos) },
+      // Citas ya dadas que no cumplen las reglas vigentes: se avisa, no se tocan.
+      avisos: await citasIncompatibles(db, { desde: hoyEnSalon(), reglas }),
+    };
+  }
+
+  router.get('/limpieza', async (_req, res) => {
+    res.json({ ok: true, data: await estadoDeLimpieza() });
+  });
+
+  router.put('/limpieza', async (req, res) => {
+    await guardarReglas(db, validarLimpieza(req.body));
+    res.json({ ok: true, data: await estadoDeLimpieza() });
+  });
+
+  router.post('/limpieza/restaurar', async (_req, res) => {
+    await guardarReglas(db, reglasPorDefecto());
+    res.json({ ok: true, data: await estadoDeLimpieza() });
   });
 
   // Enlace con Google Calendar (asistente de Ajustes).

@@ -1,5 +1,6 @@
-// Lógica pura de fechas y huecos. Sin acceso a base de datos.
-import { ZONA_HORARIA, LIMITES } from './config.js';
+// Lógica pura de fechas y tramos horarios. Sin acceso a base de datos.
+// Las horas que se ofrecen para reservar se calculan en motor.js.
+import { ZONA_HORARIA } from './config.js';
 
 const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -106,35 +107,6 @@ export function jornadaContinua(abiertos, turno) {
   }
   const bloque = bloques.find((b) => b.turnos.includes(turno));
   return bloque ? { inicio: bloque.inicio, fin: bloque.fin } : null;
-}
-
-const enMinutos = (valor) => (typeof valor === 'string' ? aMinutos(valor) : valor);
-
-/**
- * Horas de inicio que se pueden ofrecer para un masaje de `duracion` minutos.
- * Los huecos se encadenan desde el principio de cada tramo libre de la jornada
- * (`inicio`–`fin`), de modo que las citas quedan pegadas y no se desperdicia
- * tiempo entre ellas. Con `ventana` solo se devuelven los que EMPIEZAN dentro
- * de ese turno, aunque el masaje termine ya en el turno siguiente.
- * `limpieza` son los minutos que se dejan libres después de cada masaje para
- * preparar la sala: ni la cita siguiente ni la anterior pueden pisarlos. Al
- * final de la jornada no hacen falta dentro del horario.
- */
-export function huecosLibres({ inicio, fin, duracion, ocupadas, fecha, ahora, antelacionMin, ventana = null, limpieza = 0 }) {
-  const minutosHastaFecha = diasEntre(ahora.fecha, fecha) * LIMITES.MINUTOS_DIA - ahora.minutos;
-  const huecos = [];
-  // Cada cita ocupa también su limpieza, y cada hueco nuevo necesita la suya
-  // antes de la cita siguiente. Alargar el final de la jornada lo mismo hace
-  // que el último masaje pueda acabar justo a la hora de cierre.
-  const conLimpieza = ocupadas.map((c) => ({ inicio: c.inicio, fin: c.fin + limpieza }));
-  const paso = duracion + limpieza;
-  for (const tramo of tramosLibres(enMinutos(inicio), enMinutos(fin) + limpieza, conLimpieza)) {
-    for (let t = tramo.inicio; t + paso <= tramo.fin; t += paso) {
-      const enVentana = !ventana || (t >= ventana.inicio && t < ventana.fin);
-      if (enVentana && minutosHastaFecha + t >= antelacionMin) huecos.push(aHora(t));
-    }
-  }
-  return huecos;
 }
 
 export function fechaLarga(fecha) {

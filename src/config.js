@@ -43,6 +43,18 @@ export function buscarProducto(id) {
   return PRODUCTOS.find((p) => p.id === id) ?? null;
 }
 
+// Limpieza y preparación de la sala entre dos masajes seguidos, en minutos:
+// MATRIZ_LIMPIEZA[masaje anterior][masaje siguiente]. Las claves son
+// «servicio|duración». Son los valores de partida; el administrador los cambia
+// en el panel (Ajustes › Tiempos de limpieza y preparación).
+export const MATRIZ_LIMPIEZA = Object.freeze({
+  'shiatsu|75': Object.freeze({ 'shiatsu|75': 15, 'camilla|60': 45, 'camilla|90': 45 }),
+  'camilla|60': Object.freeze({ 'shiatsu|75': 30, 'camilla|60': 60, 'camilla|90': 60 }),
+  'camilla|90': Object.freeze({ 'shiatsu|75': 30, 'camilla|60': 30, 'camilla|90': 30 }),
+});
+// Cada cuántos minutos se ofrece una hora de inicio.
+export const INTERVALOS_VALIDOS = Object.freeze([5, 10, 15, 20, 30, 60]);
+
 export const AJUSTES_POR_DEFECTO = Object.freeze({
   nombre_salon: 'PausatZen',
   direccion: 'Plaza Santiago 18, 2º piso · 31200 Estella - Lizarra',
@@ -52,7 +64,12 @@ export const AJUSTES_POR_DEFECTO = Object.freeze({
   email_contacto: 'eiderlv@gmail.com',
   antelacion_horas: '2',
   max_dias: '120', // unos cuatro meses
+  // Limpieza para las parejas de masajes sin regla propia en la matriz
+  // (tratamientos añadidos desde el panel).
   limpieza_min: '30',
+  limpieza_matriz: JSON.stringify(MATRIZ_LIMPIEZA),
+  limpieza_cierre_min: '0', // tras el último masaje del día
+  intervalo_min: '15',
 });
 
 // Valores sembrados por versiones anteriores que se actualizan solos al arrancar

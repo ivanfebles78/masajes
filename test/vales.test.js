@@ -241,7 +241,7 @@ test('el código del vale se usa al reservar: una vez para una sesión, y solo p
   const buena = await reservar({ fecha: '2026-12-01', hora: '09:00', vale: ` ${codigo.slice(3).toLowerCase()} ` });
   assert.equal(buena.status, 201);
   assert.equal((await estadoDe(token)).usadas, 1);
-  // El siguiente hueco es a las 10:45: 75 minutos de masaje y 30 de limpieza.
+  // Otra hora libre del mismo día (tras el shiatsu de las 9:00 se puede desde las 10:30).
   const agotado = await reservar({ fecha: '2026-12-01', hora: '10:45', vale: codigo, telefono: '611000002' });
   assert.equal(agotado.status, 400);
   assert.match(agotado.json.error, /ya se ha usado/);

@@ -54,8 +54,10 @@ function filaCita(cita) {
         text: `${NOMBRE_CANAL[a.canal] ?? a.canal}: ${a.estado}`,
       }));
 
-  return el('article', { class: `cita${cancelada ? ' es-cancelada' : ''}` },
-    el('p', { class: 'cita__hora', text: cita.hora }, el('small', { text: `${cita.duracion_min} min` })),
+  const editable = !cancelada && cita.fecha >= hoyEnSalon;
+  const fila = el('article', { class: `cita cita--${claseDeMasaje(cita)}${cancelada ? ' es-cancelada' : ''}` },
+    el('p', { class: 'cita__hora', text: cita.hora },
+      el('small', { text: `hasta las ${sumarMinutos(cita.hora, cita.duracion_min)} · ${cita.duracion_min} min` })),
     el('div', {},
       el('p', { class: 'cita__nombre', text: cita.nombre }),
       el('p', { class: 'cita__servicio', text: `${NOMBRE_SERVICIO[cita.servicio] ?? cita.servicio}${cita.vale ? ` · vale ${cita.vale}` : ''}` })),
@@ -64,9 +66,77 @@ function filaCita(cita) {
       cita.comentario ? el('p', { class: 'cita__comentario', text: `«${cita.comentario}»` }) : null,
       el('div', { class: 'etiquetas' }, etiquetas)),
     el('div', { class: 'cita__accion' },
-      cancelada || cita.fecha < hoyEnSalon ? null : el('button', {
+      editable ? el('button', {
+        type: 'button', class: 'boton-mini', text: 'Cambiar hora', onclick: () => abrirCambio(fila, cita),
+      }) : null,
+      editable ? el('button', {
         type: 'button', class: 'boton-mini', text: 'Cancelar', onclick: () => cancelarCita(cita),
-      })));
+      }) : null));
+  return fila;
+}
+
+const MIN_POR_HORA = 60;
+const aMinutos = (hora) => Number(hora.slice(0, 2)) * MIN_POR_HORA + Number(hora.slice(3));
+const dosCifras = (n) => String(n).padStart(2, '0');
+function sumarMinutos(hora, minutos) {
+  const total = aMinutos(hora) + minutos;
+  return `${dosCifras(Math.floor(total / MIN_POR_HORA) % 24)}:${dosCifras(total % MIN_POR_HORA)}`;
+}
+
+/** Color de la cita en la agenda: shiatsu, camilla de 60, camilla de 90 u otro tratamiento. */
+function claseDeMasaje(cita) {
+  if (cita.servicio === 'shiatsu') return 'shiatsu';
+  if (cita.servicio === 'camilla') return cita.duracion_min >= 90 ? 'camilla-90' : 'camilla-60';
+  return 'extra';
+}
+
+const tramo = (clase, inicio, fin, texto) => el('p', { class: `tramo tramo--${clase}` },
+  el('span', { class: 'tramo__horas', text: `${inicio} – ${fin}` }), el('span', { text: texto }));
+
+/**
+ * Lo que pasa en un día, en orden: citas, limpiezas entre ellas y ratos libres.
+ * La limpieza no se guarda: la calcula el servidor con las citas de cada momento.
+ */
+function filasDelDia(citas, agenda) {
+  const filas = citas.map((cita) => ({ inicio: aMinutos(cita.hora), orden: 0, nodo: filaCita(cita) }));
+  for (const l of agenda?.limpiezas ?? []) {
+    const texto = l.cierre ? `Limpieza de cierre · ${l.minutos} min` : `Limpieza y preparación · ${l.minutos} min`;
+    filas.push({ inicio: aMinutos(l.inicio), orden: 1, nodo: tramo('limpieza', l.inicio, l.fin, texto) });
+  }
+  for (const libre of agenda?.libres ?? []) {
+    filas.push({ inicio: aMinutos(libre.inicio), orden: 2, nodo: tramo('libre', libre.inicio, libre.fin, 'Libre') });
+  }
+  return filas.sort((a, b) => a.inicio - b.inicio || a.orden - b.orden).map((f) => f.nodo);
+}
+
+const nombreDeMasaje = ({ servicio, duracion }) => `${NOMBRE_SERVICIO[servicio] ?? servicio} · ${duracion} min`;
+const textoDeAviso = (a) =>
+  `Entre la cita de las ${a.anterior.hora} (${nombreDeMasaje(a.anterior)}) y la de las ${a.siguiente.hora} (${nombreDeMasaje(a.siguiente)}) faltan ${a.faltan} minutos de limpieza.`;
+
+/** Tras cancelar o mover: si quedan citas demasiado juntas, se dice; no se toca ninguna. */
+function avisarResultado(hecho, avisos) {
+  if (!avisos || avisos.length === 0) return avisar(hecho);
+  return avisar(`${hecho} Ojo: ${avisos.map(textoDeAviso).join(' ')}`, true);
+}
+
+function abrirCambio(fila, cita) {
+  if (fila.querySelector('.cita__cambio')) return;
+  const fecha = el('input', { type: 'date', name: 'fecha', value: cita.fecha, min: hoyEnSalon, required: true, 'aria-label': 'Nuevo día' });
+  const hora = el('input', { type: 'time', name: 'hora', value: cita.hora, step: '300', required: true, 'aria-label': 'Nueva hora' });
+  const form = el('form', { class: 'cita__cambio', onsubmit: (evento) => moverCita(evento, cita, fecha.value, hora.value) },
+    el('label', {}, 'Día ', fecha), el('label', {}, 'Hora ', hora),
+    el('button', { type: 'submit', class: 'boton-mini boton-mini--ok', text: 'Guardar' }),
+    el('button', { type: 'button', class: 'boton-mini', text: 'Dejarla como está', onclick: () => form.remove() }));
+  fila.append(form);
+  hora.focus();
+}
+
+async function moverCita(evento, cita, fecha, hora) {
+  evento.preventDefault();
+  const datos = await intentar(() => api(`/api/admin/citas/${cita.id}`, { metodo: 'PUT', cuerpo: { fecha, hora } }));
+  if (!datos) return;
+  avisarResultado(`Cita de ${cita.nombre} cambiada al ${fechaLarga(datos.fecha)} a las ${datos.hora}. No se avisa al cliente automáticamente.`, datos.avisos);
+  await cargarCitas();
 }
 
 let vistaCitas = 'proximas';
@@ -152,6 +222,7 @@ async function cargarCitas() {
   $('filtro-hasta').value = datos.hasta;
   $('titulo-lista-citas').textContent = historial ? 'Citas pasadas' : 'Próximas citas';
   $('resumen-citas').hidden = !historial || !resumen;
+  $('leyenda-citas').hidden = historial;
   if (historial && resumen) pintarResumen(resumen);
 
   const verCanceladas = $('filtro-canceladas').checked;
@@ -165,11 +236,15 @@ async function cargarCitas() {
     porDia.set(cita.fecha, [...(porDia.get(cita.fecha) ?? []), cita]);
   }
   const bloques = [...porDia].map(([fecha, citas]) => {
+    const agenda = datos.agenda?.[fecha];
     const activas = citas.filter((c) => c.estado === 'confirmada').length;
     return el('section', { class: 'dia-citas' },
       el('h2', { class: 'dia-citas__fecha', text: `${mayuscula(fechaLarga(fecha))} de ${fecha.slice(0, 4)}` },
-        el('small', { text: `${activas} ${activas === 1 ? 'cita' : 'citas'}` })),
-      citas.map(filaCita));
+        el('small', { text: `${activas} ${activas === 1 ? 'cita' : 'citas'}` }),
+        (agenda?.cerrados ?? []).map((turno) => el('span', { class: 'etiqueta etiqueta--cerrado', text: `${NOMBRE_TURNO[turno] ?? turno}: cerrado` }))),
+      (agenda?.avisos ?? []).map((a) => el('p', { class: 'dia-citas__aviso', role: 'alert', text: textoDeAviso(a) })),
+      // En el historial (de la más reciente a la más antigua) se listan solo las citas.
+      historial ? citas.map(filaCita) : filasDelDia(citas, agenda));
   });
   $('lista-citas').replaceChildren(...bloques);
 }
@@ -212,12 +287,9 @@ async function cancelarCita(cita) {
     'El hueco volverá a estar disponible. No se avisa al cliente automáticamente.',
   );
   if (!seguro) return;
-  const hecho = await intentar(async () => {
-    await api(`/api/admin/citas/${cita.id}/cancelar`, { metodo: 'POST' });
-    return true;
-  });
-  if (!hecho) return;
-  avisar('Cita cancelada.');
+  const datos = await intentar(async () => (await api(`/api/admin/citas/${cita.id}/cancelar`, { metodo: 'POST' })) ?? {});
+  if (!datos) return;
+  avisarResultado('Cita cancelada.', datos.avisos);
   await cargarCitas();
 }
 
@@ -409,7 +481,6 @@ function pintarAjustes(ajustes) {
   $('aj-email').value = ajustes.email_contacto;
   $('aj-antelacion').value = ajustes.antelacion_horas;
   $('aj-max').value = ajustes.max_dias;
-  $('aj-limpieza').value = ajustes.limpieza_min;
 }
 
 async function cargarAjustes() {

@@ -320,3 +320,55 @@
 .agenda__correo { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .agenda__correo code, .agenda__ayuda code { padding: 0.15rem 0.45rem; background: var(--papel-hondo); border: 1px solid var(--linea); overflow-wrap: anywhere; }
 .agenda__botones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
+
+/* ---------- Agenda: un color por masaje, limpiezas y ratos libres ---------- */
+.admin { --c-shiatsu: #20645c; --c-camilla-60: #e0a81a; --c-camilla-90: #c2632a; --c-extra: #6f5a9c; --c-limpieza: #c9cdca; }
+.cita { border-left: 6px solid var(--linea); padding-left: 0.9rem; }
+.cita--shiatsu { border-left-color: var(--c-shiatsu); background: linear-gradient(90deg, rgba(32, 100, 92, 0.07), transparent 45%); }
+.cita--camilla-60 { border-left-color: var(--c-camilla-60); background: linear-gradient(90deg, rgba(224, 168, 26, 0.12), transparent 45%); }
+.cita--camilla-90 { border-left-color: var(--c-camilla-90); background: linear-gradient(90deg, rgba(194, 99, 42, 0.1), transparent 45%); }
+.cita--extra { border-left-color: var(--c-extra); background: linear-gradient(90deg, rgba(111, 90, 156, 0.09), transparent 45%); }
+.cita__hora small { white-space: nowrap; }
+.cita__accion { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
+.cita__cambio { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.8rem 1rem; background: var(--papel-hondo); }
+.cita__cambio label { display: flex; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.9rem; }
+.cita__cambio input { padding: 0.45rem 0.6rem; }
+.tramo { display: flex; align-items: center; gap: 1.2rem; margin: 0; padding: 0.45rem 0.4rem 0.45rem 0.9rem; border-left: 6px solid transparent; border-bottom: 1px solid var(--linea); font-size: 0.86rem; color: var(--tinta-suave); }
+.tramo__horas { flex: 0 0 6.5rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+.tramo--limpieza { border-left-color: var(--c-limpieza); background: repeating-linear-gradient(135deg, #eef0ee 0 8px, #e2e5e2 8px 16px); color: #454b48; }
+.tramo--libre { border-left-style: dashed; border-left-color: var(--linea); font-style: italic; }
+.etiqueta--cerrado { background: #e3e3e3; color: #4a4a4a; }
+.dia-citas__fecha { flex-wrap: wrap; }
+.dia-citas__aviso { margin: 0.6rem 0 0; padding: 0.7rem 1rem; background: #f7dcd4; border-left: 5px solid var(--error); font-weight: 600; font-size: 0.92rem; }
+.leyenda { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 1.6rem; padding: 0; font-size: 0.82rem; color: var(--tinta-suave); }
+.leyenda li { display: flex; align-items: center; gap: 0.45rem; }
+.leyenda__color { width: 1rem; height: 1rem; border: 1px solid rgba(0, 0, 0, 0.15); }
+.leyenda__color--shiatsu { background: var(--c-shiatsu); }
+.leyenda__color--camilla-60 { background: var(--c-camilla-60); }
+.leyenda__color--camilla-90 { background: var(--c-camilla-90); }
+.leyenda__color--extra { background: var(--c-extra); }
+.leyenda__color--limpieza { background: repeating-linear-gradient(135deg, #eef0ee 0 3px, #c9cdca 3px 6px); }
+.leyenda__color--libre { background: var(--blanco-roto); border-style: dashed; }
+.leyenda__color--cerrado { background: #e3e3e3; }
+
+/* ---------- Tiempos de limpieza (pestaña de ajustes) ---------- */
+.limpieza { margin-top: 2rem; }
+.limpieza__vistas { margin: 0.4rem 0 1.2rem; flex-wrap: wrap; }
+.matriz__marco { overflow-x: auto; border: 1px solid var(--linea); background: var(--papel); }
+.matriz { border-collapse: collapse; width: 100%; min-width: 30rem; }
+.matriz th, .matriz td { padding: 0.7rem 0.8rem; border: 1px solid var(--linea); text-align: center; }
+.matriz thead th { background: var(--tinta); color: var(--papel); font-family: var(--serif); font-weight: 600; }
+.matriz tbody th { background: var(--papel-hondo); text-align: left; font-family: var(--serif); font-weight: 600; }
+.matriz th small { display: block; font: 500 0.75rem var(--sans); opacity: 0.8; }
+.matriz__esquina { font: 700 0.72rem/1.5 var(--sans) !important; letter-spacing: 0.06em; text-transform: uppercase; text-align: left !important; }
+.matriz__esquina span { display: inline-block; margin-right: 0.3rem; }
+.matriz input { width: 5.5rem; padding: 0.5rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+.matriz__total strong { display: block; font-family: var(--serif); font-size: 1.4rem; }
+.matriz__total small { color: var(--tinta-suave); }
+.limpieza__avisos { margin-top: 1.4rem; padding: 1rem 1.2rem; background: #f7dcd4; border-left: 5px solid var(--error); }
+.limpieza__avisos p { margin: 0 0 0.5rem; }
+.limpieza__avisos ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
+@media (max-width: 780px) {
+  .tramo__horas { flex-basis: 5rem; }
+  .cita__accion { justify-content: flex-start; }
+}
